@@ -1,6 +1,7 @@
 // 听见播客 — frontend. Vanilla TS; Go does networking, login and storage.
 import {
   PodcastService,
+  events,
   type AccountState,
   type PodcastItem,
   type QueueState,
@@ -90,6 +91,33 @@ function toast(msg: string): void {
   }, 2600);
 }
 
+// glassSelect: a styled dropdown (native select popups cannot be themed).
+function glassSelect(current: string, options: [string, string][], onPick: (v: string) => void): HTMLElement {
+  const menu = h("div", { class: "soft-menu hidden" },
+    ...options.map(([v, label]) => {
+      const row = h("div", { class: `soft-opt${v === current ? " on" : ""}` }, label);
+      row.addEventListener("click", (e) => {
+        e.stopPropagation();
+        menu.classList.add("hidden");
+        onPick(v);
+      });
+      return row;
+    }),
+  );
+  const btn = h("button", { class: "toggle" }, options.find(([v]) => v === current)?.[1] ?? "选项");
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.querySelectorAll(".soft-menu:not(.hidden)").forEach((m) => m.classList.add("hidden"));
+    menu.classList.toggle("hidden");
+  });
+  return h("div", { class: "soft-select" }, btn, menu);
+}
+
+// close all open glass menus on outside click / Esc
+document.addEventListener("click", () => {
+  document.querySelectorAll(".soft-menu:not(.hidden)").forEach((m) => m.classList.add("hidden"));
+});
+
 // ---------- state ----------
 
 let account: AccountState = { signedIn: false, storefront: "cn" };
@@ -156,6 +184,13 @@ window.setInterval(() => {
 audio.addEventListener("pause", () => checkpoint());
 audio.addEventListener("ended", () => {
   checkpoint(true);
+  if (sleep.mode === "end") {
+    sleep.mode = "off";
+    renderMini();
+    renderFull();
+    toast("本集播放结束，已按睡眠定时停止");
+    return;
+  }
   playNext();
 });
 
@@ -172,6 +207,8 @@ async function playAt(index: number, autoplay = true): Promise<void> {
   audio.src = item.audio;
   audio.playbackRate = player.rate;
   setGlow(item.artwork);
+  updateMediaSession();
+  updatePositionState();
   try {
     const posMs = await PodcastService.resume(item.id);
     if (posMs > 0) audio.currentTime = posMs / 1000;
@@ -220,15 +257,18 @@ audio.addEventListener("timeupdate", () => {
     (times.children[0] as HTMLElement).textContent = fmtTime(cur);
     (times.children[1] as HTMLElement).textContent = fmtTime(dur);
   }
+  if (Math.floor(cur) % 5 === 0) updatePositionState();
 });
 
 audio.addEventListener("play", () => {
   renderMini();
   renderFull();
+  updateMediaSession();
 });
 audio.addEventListener("pause", () => {
   renderMini();
   renderFull();
+  updateMediaSession();
 });
 
 // ---------- full player colors ----------
@@ -632,6 +672,73 @@ function navigate(v: View): void {
   }
 }
 
+// ---------- system media (SMTC via the Media Session API) ----------
+
+function updateMediaSession(): void {
+  const item = current();
+  if (!item || typeof MediaMetadata === "undefined") return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: item.title,
+    artist: item.author,
+    artwork: [{ src: item.artwork, sizes: "512x512", type: "image/jpeg" }],
+  });
+  navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
+}
+
+function updatePositionState(): void {
+  try {
+    const dur = audio.duration || (current()?.duration ?? 0) / 1000;
+    if (dur > 0 && isFinite(dur)) {
+      navigator.mediaSession.setPositionState({
+        duration: dur,
+        playbackRate: audio.playbackRate,
+        position: Math.min(audio.currentTime, dur),
+      });
+    }
+  } catch { /* position state is best-effort */ }
+}
+
+function setupMediaSession(): void {
+  if (!("mediaSession" in navigator)) return;
+  const ms = navigator.mediaSession;
+  const set = (a: MediaSessionAction, fn: MediaSessionActionHandler | null) => {
+    try { ms.setActionHandler(a, fn); } catch { /* action unsupported */ }
+  };
+  set("play", () => { void audio.play(); });
+  set("pause", () => audio.pause());
+  set("previoustrack", playPrev);
+  set("nexttrack", playNext);
+  set("seekbackward", () => { audio.currentTime = Math.max(0, audio.currentTime - 15); });
+  set("seekforward", () => { audio.currentTime += 30; });
+  set("seekto", (d) => { if (d.seekTime != null) audio.currentTime = d.seekTime; });
+}
+
+// ---------- sleep timer ----------
+
+const sleep = { mode: "off" as "off" | "end" | "min", timer: 0 };
+
+function setSleepTimer(mode: "off" | "end" | "min", minutes?: number): void {
+  if (sleep.timer) clearTimeout(sleep.timer);
+  sleep.timer = 0;
+  if (mode === "off") {
+    sleep.mode = "off";
+    toast("睡眠定时已关闭");
+    return;
+  }
+  if (mode === "end") {
+    sleep.mode = "end";
+    toast("将在本集播完后停止");
+    return;
+  }
+  sleep.mode = "min";
+  sleep.timer = window.setTimeout(() => {
+    audio.pause();
+    sleep.mode = "off";
+    toast("睡眠定时结束，已暂停播放");
+  }, (minutes ?? 30) * 60_000);
+  toast(`睡眠定时：${minutes} 分钟后停止`);
+}
+
 // ---------- scroll dynamics for the pill ----------
 
 const mainEl = $("#main");
@@ -766,23 +873,34 @@ function renderFull(): void {
   const playBtn = h("button", { class: "pbtn primary" }, svg(audio.paused ? ICON.play : ICON.pause));
   playBtn.addEventListener("click", toggle);
 
-  const speed = h("select", { title: "播放速度" },
-    ...[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3].map((r) =>
-      h("option", { value: String(r), selected: r === player.rate }, `${r}x`),
-    ),
-  ) as HTMLSelectElement;
-  speed.addEventListener("change", () => {
-    player.rate = Number(speed.value);
-    audio.playbackRate = player.rate;
-    persistQueue();
-    renderMini();
-  });
+  const speed = glassSelect(
+    String(player.rate),
+    [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3].map((r): [string, string] => [String(r), `${r}x`]),
+    (v) => {
+      player.rate = Number(v);
+      audio.playbackRate = player.rate;
+      persistQueue();
+      renderMini();
+      renderFull();
+    },
+  );
 
   const queueBtn = h("button", { class: "toggle" }, "播放队列");
   queueBtn.addEventListener("click", () => {
     $("#full-player .queue-panel")?.classList.toggle("hidden");
     renderQueuePanel();
   });
+
+  const sleepSel = glassSelect(
+    "off",
+    [["off", "睡眠定时"], ["end", "本集结束"], ["15", "15 分钟"], ["30", "30 分钟"], ["60", "60 分钟"], ["90", "90 分钟"]],
+    (v) => {
+      if (v === "end") setSleepTimer("end");
+      else if (v === "off") setSleepTimer("off");
+      else setSleepTimer("min", Number(v));
+      renderFull();
+    },
+  );
 
   const closeBtn = h("button", { class: "pbtn" }, svg(ICON.chevDown));
   closeBtn.addEventListener("click", closeFull);
@@ -802,7 +920,7 @@ function renderFull(): void {
       ),
     ),
     h("div", { class: "fp-controls" }, prevBtn, backBtn, playBtn, fwdBtn, nextBtn),
-    h("div", { class: "fp-extras" }, speed, queueBtn),
+    h("div", { class: "fp-extras" }, speed, sleepSel, queueBtn),
     h("div", { class: "queue-panel hidden" }),
   );
 }
@@ -810,8 +928,10 @@ function renderFull(): void {
 function renderQueuePanel(): void {
   const panel = $("#full-player .queue-panel");
   if (!panel) return;
+  const close = h("button", { class: "pbtn queue-close", title: "关闭队列" }, svg(ICON.close));
+  close.addEventListener("click", () => panel.classList.add("hidden"));
   panel.replaceChildren(
-    h("h3", {}, "播放队列"),
+    h("div", { class: "queue-head" }, h("h3", {}, "播放队列"), close),
     ...player.queue.map((it, i) => {
       const row = h("div", { class: `queue-item${i === player.index ? " current" : ""}` },
         h("img", { class: "art", src: it.artwork, alt: "" }),
@@ -867,6 +987,10 @@ function renderTitlebar(): void {
 
 (async () => {
   renderTitlebar();
+  setupMediaSession();
+  events.tray.on((cmd) => {
+    if (cmd === "toggle") toggle();
+  });
   const saved = await PodcastService.theme().catch(() => "auto");
   themePref = saved === "light" || saved === "dark" ? saved : "auto";
   applyTheme();
