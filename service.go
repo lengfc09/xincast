@@ -62,10 +62,27 @@ func NewPodcastService(dir string) *PodcastService {
 // The value must never be logged or sent anywhere but Apple's API.
 func mediaUserToken() string {
 	cookies, err := mygo.Cookies.List(mygo.CookieFilter{URL: webHost, Name: "media-user-token"})
-	if err != nil || len(cookies) == 0 {
-		return ""
+	if err == nil && len(cookies) > 0 {
+		return cookies[0].Value
 	}
-	return cookies[0].Value
+	// fallback: the token may be attached to a parent domain the URL
+	// filter does not match — search by name only.
+	if cookies, err := mygo.Cookies.List(mygo.CookieFilter{Name: "media-user-token"}); err == nil && len(cookies) > 0 {
+		return cookies[0].Value
+	}
+	return ""
+}
+
+// CookieNames lists cookie name@domain pairs for login debugging.
+// Values are never exposed.
+func (s *PodcastService) CookieNames() []string {
+	out := []string{}
+	if cookies, err := mygo.Cookies.List(mygo.CookieFilter{}); err == nil {
+		for _, c := range cookies {
+			out = append(out, c.Name+"@"+c.Domain)
+		}
+	}
+	return out
 }
 
 func (s *PodcastService) account(ctx context.Context) AccountState {

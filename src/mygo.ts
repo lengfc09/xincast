@@ -67,6 +67,11 @@ export const PodcastService = {
    * write is one-shot so an ambiguous failure cannot double-apply.
    */
   checkpoint: bind<[string, number, boolean], void>("PodcastService.Checkpoint", (id: string, position: number, completed: boolean) => [id, position, completed]),
+  /**
+   * CookieNames lists cookie name@domain pairs for login debugging.
+   * Values are never exposed.
+   */
+  cookieNames: bind<[], string[]>("PodcastService.CookieNames", () => []),
   episode: bind<[string], PodcastItem>("PodcastService.Episode", (id: string) => [id]),
   follow: bind<[PodcastItem, boolean], void>("PodcastService.Follow", (item: PodcastItem, add: boolean) => [item, add]),
   home: bind<[boolean], HomeResult>("PodcastService.Home", (signedIn: boolean) => [signedIn]),

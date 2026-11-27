@@ -300,6 +300,12 @@ async function renderHome(): Promise<void> {
   c.replaceChildren(h("div", { class: "loading" }, "正在加载…"));
   try {
     const res = await PodcastService.home(account.signedIn);
+    console.log("home diag", JSON.stringify({
+      sections: res.sections.length,
+      items: res.sections.reduce((n, s) => n + s.items.length, 0),
+      warnings: res.warnings,
+      cookies: await PodcastService.cookieNames().catch(() => ["?"]),
+    }));
     setGlow(res.sections[0]?.items[0]?.artwork ?? "");
     const children: HTMLElement[] = [
       h("div", { class: "page-head" },
@@ -311,6 +317,11 @@ async function renderHome(): Promise<void> {
       if (s.items.length) children.push(sectionRow(s.title, s.items));
     }
     if (res.warnings.length) children.push(h("div", { class: "empty" }, `部分栏目加载失败：${res.warnings.join("、")}`));
+    if (!res.sections.some((s) => s.items.length)) {
+      const retry = h("button", { class: "btn primary" }, "重新加载");
+      retry.addEventListener("click", () => void renderHome());
+      children.push(h("div", { class: "empty" }, "内容加载为空，可能是网络问题"), retry);
+    }
     c.replaceChildren(...children);
   } catch (e) {
     c.replaceChildren(h("div", { class: "empty" }, `加载失败：${e instanceof Error ? e.message : e}`));
