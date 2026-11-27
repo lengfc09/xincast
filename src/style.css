@@ -265,6 +265,36 @@ body {
 }
 .row-scroll::-webkit-scrollbar { display: none; }
 
+.row-wrap { position: relative; }
+.row-nav {
+  position: absolute;
+  top: 44%;
+  z-index: 5;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-solid);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  box-shadow: var(--shadow);
+  transition: opacity 220ms var(--ease), transform 150ms var(--ease);
+}
+.row-wrap:hover .row-nav { opacity: 1; }
+.row-nav.hide { opacity: 0 !important; pointer-events: none; }
+.row-nav.prev { left: -14px; transform: translateY(-50%); }
+.row-nav.next { right: -14px; transform: translateY(-50%); }
+.row-nav.prev:hover { transform: translateY(-50%) scale(1.06); }
+.row-nav.next:hover { transform: translateY(-50%) scale(1.06); }
+.row-nav.prev:active { transform: translateY(-50%) scale(0.93); }
+.row-nav.next:active { transform: translateY(-50%) scale(0.93); }
+.row-nav svg { width: 18px; height: 18px; }
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));

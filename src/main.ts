@@ -46,6 +46,8 @@ const ICON = {
   winMax: "M6 6h12v12H6V6zm2 2v8h8V8H8z",
   winClose: "M6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6 6.4 5Z",
   explore: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm3.6 5.4-2.1 5.1-5.1 2.1 2.1-5.1 5.1-2.1Z",
+  chevRight: "M8.5 4.5 16 12l-7.5 7.5-1.4-1.4L13.2 12 7.1 5.9 8.5 4.5Z",
+  chevLeft: "M15.5 4.5 8 12l7.5 7.5 1.4-1.4L10.8 12l6.1-6.1-1.4-1.4Z",
   library: "M4 4h2v16H4V4Zm4 0h2v16H8V4Zm4 0.6 7 15.4-1.8.9L10.2 5.5 12 4.6Z",
   search: "M10.5 3a7.5 7.5 0 1 0 4.55 13.46l4.24 4.24 1.42-1.42-4.24-4.24A7.5 7.5 0 0 0 10.5 3Zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z",
   play: "M8 5.2v13.6L19 12 8 5.2Z",
@@ -284,14 +286,31 @@ function episodeRow(item: PodcastItem, onPlay: () => void): HTMLElement {
 }
 
 function sectionRow(title: string, items: PodcastItem[]): HTMLElement {
+  const scroller = h("div", { class: "row-scroll" },
+    ...items.map((it) => card(it, () => {
+      if (it.type === "podcasts") { showId = it.id; navigate("show"); }
+      else playItems([it, ...items.filter((x) => x.type === "podcast-episodes" && x.id !== it.id)], 0);
+    })),
+  );
+  // hover arrows for mouse-only users (touchpad users can swipe)
+  const prev = h("button", { class: "row-nav prev", title: "向左滚动" }, svg(ICON.chevLeft));
+  const next = h("button", { class: "row-nav next", title: "向右滚动" }, svg(ICON.chevRight));
+  const update = () => {
+    const max = scroller.scrollWidth - scroller.clientWidth - 2;
+    prev.classList.toggle("hide", scroller.scrollLeft <= 2);
+    next.classList.toggle("hide", scroller.scrollLeft >= max);
+  };
+  prev.addEventListener("click", () => {
+    scroller.scrollBy({ left: -scroller.clientWidth * 0.8, behavior: "smooth" });
+  });
+  next.addEventListener("click", () => {
+    scroller.scrollBy({ left: scroller.clientWidth * 0.8, behavior: "smooth" });
+  });
+  scroller.addEventListener("scroll", () => requestAnimationFrame(update), { passive: true });
+  window.setTimeout(update, 120);
   return h("div", { class: "section" },
     h("h2", {}, title),
-    h("div", { class: "row-scroll" },
-      ...items.map((it) => card(it, () => {
-        if (it.type === "podcasts") { showId = it.id; navigate("show"); }
-        else playItems([it, ...items.filter((x) => x.type === "podcast-episodes" && x.id !== it.id)], 0);
-      })),
-    ),
+    h("div", { class: "row-wrap" }, prev, scroller, next),
   );
 }
 
