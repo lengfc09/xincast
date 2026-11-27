@@ -729,38 +729,106 @@ body {
 .soft-opt:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
 .soft-opt.on { background: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 650; }
 
-/* queue panel */
+/* queue drawer: floating glass card with a dimmed scrim */
+.queue-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(8, 8, 12, 0.42);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+}
+.queue-scrim.show { opacity: 1; pointer-events: auto; }
+
 .queue-panel {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 330px;
+  top: 26px;
+  right: 26px;
+  bottom: 26px;
+  width: 348px;
   z-index: 70;
+  border-radius: 22px;
   background: var(--glass-bg-solid);
-  backdrop-filter: blur(36px) saturate(1.5);
-  -webkit-backdrop-filter: blur(36px) saturate(1.5);
-  border-left: 1px solid var(--glass-border);
-  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.35);
-  padding: 22px 18px;
+  backdrop-filter: blur(40px) saturate(1.6);
+  -webkit-backdrop-filter: blur(40px) saturate(1.6);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  padding: 18px 16px;
   overflow-y: auto;
-  transition: transform var(--dur) var(--ease);
+  transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
 }
-.queue-panel.hidden { transform: translateX(102%); }
+.queue-panel.hidden {
+  transform: translateX(40px) scale(0.98);
+  opacity: 0;
+  pointer-events: none;
+}
 .queue-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 12px;
   position: sticky;
-  top: -22px;
-  padding: 14px 0 6px;
-  background: linear-gradient(to bottom, var(--bg0) 72%, transparent);
+  top: -18px;
+  padding: 10px 4px 10px;
+  background: linear-gradient(to bottom, var(--glass-bg-solid) 62%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 12px;
   z-index: 2;
 }
-.queue-head h3 { margin: 0; font-size: 15px; }
-.queue-close { width: 34px; height: 34px; flex: none; }
+.queue-head h3 { margin: 0; font-size: 16px; flex: 1; }
+.queue-count {
+  font-size: 11px;
+  color: var(--text2);
+  background: var(--sel);
+  padding: 3px 10px;
+  border-radius: 999px;
+  flex: none;
+}
+.queue-close {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: none;
+  border-radius: 50%;
+  background: var(--sel);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease);
+}
+.queue-close:hover { background: var(--text); color: var(--bg0); }
+.queue-close:active { transform: scale(0.9); }
 .queue-close svg { width: 13px; height: 13px; }
+
+.eq {
+  display: flex;
+  gap: 2.5px;
+  align-items: flex-end;
+  height: 13px;
+  width: 15px;
+  flex: none;
+}
+.eq span {
+  width: 3px;
+  height: 4px;
+  background: var(--accent);
+  border-radius: 2px;
+  animation: eq 900ms ease-in-out infinite;
+}
+.eq span:nth-child(2) { animation-delay: 200ms; }
+.eq span:nth-child(3) { animation-delay: 420ms; }
+@keyframes eq {
+  0%, 100% { height: 4px; }
+  50% { height: 13px; }
+}
+
+.queue-item.current {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.queue-item.current .t { color: var(--accent); }
 .queue-item {
   display: flex;
   gap: 11px;

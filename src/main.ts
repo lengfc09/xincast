@@ -803,8 +803,7 @@ function renderMini(): void {
   const queueBtn = h("button", { class: "pbtn", title: "播放队列" }, svg(ICON.queue));
   queueBtn.addEventListener("click", () => {
     openFull();
-    $("#full-player .queue-panel")?.classList.remove("hidden");
-    renderQueuePanel();
+    setQueueOpen(true);
   });
   bar.replaceChildren(
     h("div", { class: "pill-left" }, speedBtn, backBtn, playBtn, fwdBtn),
@@ -817,6 +816,14 @@ function renderMini(): void {
 
 // ---------- full player ----------
 
+let queueOpenState = false;
+function setQueueOpen(open: boolean): void {
+  queueOpenState = open;
+  $("#full-player .queue-panel")?.classList.toggle("hidden", !open);
+  $("#full-player .queue-scrim")?.classList.toggle("show", open);
+  if (open) renderQueuePanel();
+}
+
 function openFull(): void {
   if (!current()) return;
   $("#full-player").classList.remove("hidden");
@@ -824,8 +831,8 @@ function openFull(): void {
 }
 
 function closeFull(): void {
+  setQueueOpen(false);
   $("#full-player").classList.add("hidden");
-  $("#full-player .queue-panel")?.classList.add("hidden");
 }
 
 function renderFull(): void {
@@ -887,8 +894,7 @@ function renderFull(): void {
 
   const queueBtn = h("button", { class: "toggle" }, "播放队列");
   queueBtn.addEventListener("click", () => {
-    $("#full-player .queue-panel")?.classList.toggle("hidden");
-    renderQueuePanel();
+    setQueueOpen($("#full-player .queue-panel")?.classList.contains("hidden") ?? true);
   });
 
   const sleepSel = glassSelect(
@@ -921,24 +927,33 @@ function renderFull(): void {
     ),
     h("div", { class: "fp-controls" }, prevBtn, backBtn, playBtn, fwdBtn, nextBtn),
     h("div", { class: "fp-extras" }, speed, sleepSel, queueBtn),
+    h("div", { class: "queue-scrim" }),
     h("div", { class: "queue-panel hidden" }),
   );
+  if (queueOpenState) setQueueOpen(true);
 }
 
 function renderQueuePanel(): void {
   const panel = $("#full-player .queue-panel");
   if (!panel) return;
-  const close = h("button", { class: "pbtn queue-close", title: "关闭队列" }, svg(ICON.close));
-  close.addEventListener("click", () => panel.classList.add("hidden"));
+  const close = h("button", { class: "queue-close", title: "关闭队列" }, svg(ICON.close));
+  close.addEventListener("click", () => setQueueOpen(false));
   panel.replaceChildren(
-    h("div", { class: "queue-head" }, h("h3", {}, "播放队列"), close),
+    h("div", { class: "queue-head" },
+      h("h3", {}, "播放队列"),
+      h("span", { class: "queue-count" }, `${player.queue.length} 集`),
+      close,
+    ),
     ...player.queue.map((it, i) => {
       const row = h("div", { class: `queue-item${i === player.index ? " current" : ""}` },
         h("img", { class: "art", src: it.artwork, alt: "" }),
-        h("div", { style: "min-width:0" },
+        h("div", { style: "min-width:0; flex:1" },
           h("div", { class: "t" }, it.title),
           h("div", { class: "s" }, it.author),
         ),
+        i === player.index
+          ? h("div", { class: "eq" }, h("span"), h("span"), h("span"))
+          : null,
       );
       row.addEventListener("click", () => void playAt(i));
       return row;
@@ -959,7 +974,8 @@ document.addEventListener("keydown", (e) => {
   } else if (e.code === "ArrowLeft" && e.shiftKey) {
     audio.currentTime = Math.max(0, audio.currentTime - 15);
   } else if (e.code === "Escape") {
-    closeFull();
+    if (!$("#full-player .queue-panel")?.classList.contains("hidden")) setQueueOpen(false);
+    else closeFull();
   }
 });
 
