@@ -43,6 +43,9 @@ type PodcastService struct {
 	settings *Settings
 
 	syncMu sync.Mutex // serializes cloud progress writes
+
+	signInMu   sync.Mutex
+	signingIn  bool // one login window at a time
 }
 
 func NewPodcastService(dir string) *PodcastService {
@@ -84,11 +87,24 @@ func (s *PodcastService) Account(ctx context.Context) AccountState {
 }
 
 // SignIn opens Apple's sign-in page and waits until the webview session
-// holds a media-user-token, or the window is closed without one.
+// holds a media-user-token, or the window is closed without one. Only one
+// login window exists at a time; later calls just report current state.
 func (s *PodcastService) SignIn(ctx context.Context) (AccountState, error) {
 	if s.account(ctx).SignedIn {
 		return s.account(ctx), nil
 	}
+	s.signInMu.Lock()
+	if s.signingIn {
+		s.signInMu.Unlock()
+		return s.account(ctx), nil
+	}
+	s.signingIn = true
+	s.signInMu.Unlock()
+	defer func() {
+		s.signInMu.Lock()
+		s.signingIn = false
+		s.signInMu.Unlock()
+	}()
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:  "登录 Apple Podcasts",
 		URL:    "https://podcasts.apple.com/cn/new",
@@ -103,6 +119,45 @@ func (s *PodcastService) SignIn(ctx context.Context) (AccountState, error) {
 			e.PreventDefault()
 		}
 	})
+	// Skip the podcast web player's middle page: click its sign-in button
+	// as soon as it appears so the user lands straight on Apple's account
+	// form (the form renders inline or inside the same-origin commerce
+	// iframe). Script clicks do open it; no trusted gesture is needed.
+	go func() {
+		deadline := time.Now().Add(25 * time.Second)
+		for time.Now().Before(deadline) {
+			time.Sleep(600 * time.Millisecond)
+			v, err := win.Page().Eval(`(() => {
+				const docs = [document];
+				for (const f of document.querySelectorAll('iframe')) {
+					try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {}
+				}
+				const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+				for (const d of docs) {
+					const txt = (d.body && d.body.innerText) || '';
+					if (txt.includes('使用电子邮件或电话号码') || txt.includes('Sign in with your Apple Account')) return 'modal';
+					for (const i of d.querySelectorAll('input')) {
+						if (!visible(i) || i.type === 'hidden') continue;
+						const hint = (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '');
+						if (/电子邮件|電話|电话|email|phone/i.test(hint)) return 'modal';
+					}
+				}
+				const now = Date.now();
+				if (window.__xincastClickAt && now - window.__xincastClickAt < 3000) return 'waiting';
+				for (const d of docs) {
+					const btn = d.querySelector('button.commerce-button.signin')
+						|| [...d.querySelectorAll('button,a')].find(e => /^(登录|登入|Sign in)$/.test((e.textContent || '').trim()) && visible(e));
+					if (btn) { window.__xincastClickAt = now; btn.click(); return 'clicked'; }
+				}
+				return 'none';
+			})()`)
+			if err == nil {
+				if s, _ := v.(string); s == "modal" {
+					return
+				}
+			}
+		}
+	}()
 	closed := make(chan struct{})
 	var closeOnce sync.Once
 	win.OnClosed(func() { closeOnce.Do(func() { close(closed) }) })

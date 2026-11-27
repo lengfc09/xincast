@@ -81,7 +81,8 @@ export const PodcastService = {
   show: bind<[string], ShowResult>("PodcastService.Show", (id: string) => [id]),
   /**
    * SignIn opens Apple's sign-in page and waits until the webview session
-   * holds a media-user-token, or the window is closed without one.
+   * holds a media-user-token, or the window is closed without one. Only one
+   * login window exists at a time; later calls just report current state.
    */
   signIn: bind<[], AccountState>("PodcastService.SignIn", () => []),
   /** SignOut removes the account cookie from the webview session. */

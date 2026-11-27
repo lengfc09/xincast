@@ -91,7 +91,7 @@ function toast(msg: string): void {
 // ---------- state ----------
 
 let account: AccountState = { signedIn: false, storefront: "cn" };
-type View = "home" | "discover" | "library" | "search" | "show";
+type View = "home" | "discover" | "library" | "search" | "show" | "account";
 let view: View = "home";
 let showId = "";
 
@@ -351,7 +351,7 @@ async function renderLibrary(): Promise<void> {
       h("div", { class: "page-head" }, h("h1", {}, "资料库")),
       h("div", { class: "empty" }, "登录后同步你的关注、收藏和播放进度"),
       h("div", { style: "text-align:center" },
-        h("button", { class: "btn primary", onclick: () => void doSignIn() }, "登录 Apple 账户"),
+        h("button", { class: "btn primary", onclick: () => navigate("account") }, "登录 Apple 账户"),
       ),
     );
     return;
@@ -503,17 +503,10 @@ function renderSidebar(): void {
     h("div", { class: "spacer" }),
     h("div", { class: "account-box" },
       h("div", { class: "name" }, account.signedIn ? "Apple 账户" : "未登录"),
-      account.signedIn
-        ? h("button", {
-            class: "secondary",
-            onclick: async () => {
-              account = await PodcastService.signOut();
-              renderSidebar();
-              if (view === "library") void renderLibrary();
-              toast("已退出登录");
-            },
-          }, "退出登录")
-        : h("button", { onclick: () => void doSignIn() }, "登录"),
+      h("button", {
+        class: account.signedIn ? "secondary" : "",
+        onclick: () => navigate("account"),
+      }, account.signedIn ? "账户设置" : "登录"),
     ),
     (() => {
       const segBtn = (label: string, v: ThemePref) => {
@@ -529,18 +522,70 @@ function renderSidebar(): void {
   );
 }
 
+async function renderAccount(): Promise<void> {
+  const c = $("#content");
+  const icon = h("div", { class: "acct-icon" }, "🎙️");
+  if (account.signedIn) {
+    c.replaceChildren(
+      h("div", { class: "acct-card" },
+        icon,
+        h("h1", {}, "已连接 Apple 播客"),
+        h("div", { class: "acct-sub" }, `账户地区：${account.storefront.toUpperCase()}`),
+        h("div", { class: "acct-note" }, "关注、收藏和播放进度将与你的 Apple 账户同步。"),
+        h("div", { class: "acct-actions" },
+          h("button", { class: "btn primary", onclick: () => void doSignIn() }, "管理 Apple 账户"),
+          h("button", {
+            class: "btn ghost",
+            onclick: async () => {
+              account = await PodcastService.signOut();
+              renderSidebar();
+              void renderAccount();
+              toast("已退出登录");
+            },
+          }, "退出登录"),
+          h("button", { class: "btn ghost", onclick: () => navigate("home") }, "返回收听"),
+        ),
+      ),
+    );
+    return;
+  }
+  c.replaceChildren(
+    h("div", { class: "acct-card" },
+      icon,
+      h("h1", {}, "连接你的播客资料库"),
+      h("div", { class: "acct-sub" }, "登录后继续收听，查看关注的节目和已保存单集。"),
+      h("div", { class: "acct-note" }, "接下来将在 Apple 官方页面完成登录。"),
+      h("div", { class: "acct-actions" },
+        h("button", { class: "btn primary", onclick: () => void doSignIn() }, "继续登录"),
+        h("button", { class: "btn ghost", onclick: () => navigate("home") }, "暂不登录"),
+      ),
+    ),
+  );
+}
+
+let signInPending = false;
 async function doSignIn(): Promise<void> {
-  toast("正在打开 Apple 登录页面…");
+  if (signInPending) {
+    toast("登录窗口已打开，请在窗口中完成登录");
+    return;
+  }
+  signInPending = true;
+  toast("即将打开 Apple 官方登录页面…");
   try {
     account = await PodcastService.signIn();
   } catch {
     account = await PodcastService.account();
+  } finally {
+    signInPending = false;
   }
   renderSidebar();
   if (account.signedIn) {
     toast("登录成功，已同步你的资料库");
-    if (view === "library") void renderLibrary();
+    if (view === "account") void renderAccount();
+    else if (view === "library") void renderLibrary();
     else if (view === "home") void renderHome();
+  } else if (view === "account") {
+    void renderAccount();
   }
 }
 
@@ -553,8 +598,33 @@ function navigate(v: View): void {
     case "library": void renderLibrary(); break;
     case "search": renderSearch(); break;
     case "show": void renderShow(); break;
+    case "account": void renderAccount(); break;
   }
 }
+
+// ---------- scroll dynamics for the pill ----------
+
+const mainEl = $("#main");
+let lastScrollTop = 0;
+let scrollIdle: number | undefined;
+mainEl.addEventListener("scroll", () => {
+  const bar = $("#mini-player");
+  if (!bar.classList.contains("visible")) return;
+  const st = mainEl.scrollTop;
+  if (st > lastScrollTop + 2) {
+    bar.classList.add("tuck");
+    bar.classList.remove("rise");
+  } else if (st < lastScrollTop - 2) {
+    bar.classList.add("rise");
+    bar.classList.remove("tuck");
+  }
+  lastScrollTop = st;
+  bar.classList.add("scrolling");
+  if (scrollIdle) clearTimeout(scrollIdle);
+  scrollIdle = window.setTimeout(() => {
+    bar.classList.remove("scrolling", "tuck", "rise");
+  }, 220);
+});
 
 // ---------- mini player ----------
 
