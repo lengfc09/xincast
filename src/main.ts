@@ -1,0 +1,724 @@
+// 听见播客 — frontend. Vanilla TS; Go does networking, login and storage.
+import {
+  PodcastService,
+  type AccountState,
+  type PodcastItem,
+  type QueueState,
+} from "./mygo";
+
+// ---------- tiny DOM helpers ----------
+
+type Child = Node | string | null;
+
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | boolean | ((e: Event) => void)> = {},
+  ...children: Child[]
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (typeof v === "function") el.addEventListener(k.startsWith("on") ? k.slice(2) : k, v as (e: Event) => void);
+    else if (typeof v === "boolean") { if (v) el.setAttribute(k, ""); }
+    else if (k === "class") el.className = v;
+    else el.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) el.append(c);
+  return el;
+}
+
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+
+function svg(path: string, viewBox = "0 0 24 24"): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const el = document.createElementNS(ns, "svg");
+  el.setAttribute("viewBox", viewBox);
+  el.setAttribute("fill", "currentColor");
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", path);
+  el.append(p);
+  return el;
+}
+
+const ICON = {
+  home: "M12 3.2 3 10.5V21h6v-6h6v6h6V10.5L12 3.2Z",
+  explore: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm3.6 5.4-2.1 5.1-5.1 2.1 2.1-5.1 5.1-2.1Z",
+  library: "M4 4h2v16H4V4Zm4 0h2v16H8V4Zm4 0.6 7 15.4-1.8.9L10.2 5.5 12 4.6Z",
+  search: "M10.5 3a7.5 7.5 0 1 0 4.55 13.46l4.24 4.24 1.42-1.42-4.24-4.24A7.5 7.5 0 0 0 10.5 3Zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z",
+  play: "M8 5.2v13.6L19 12 8 5.2Z",
+  pause: "M7 5h3.5v14H7V5Zm6.5 0H17v14h-3.5V5Z",
+  prev: "M6 6h2.2v12H6V6Zm3.4 6 8.6 6V6l-8.6 6Z",
+  next: "M15.8 6H18v12h-2.2V6ZM5.4 18l8.6-6-8.6-6v12Z",
+  back15: "M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7Z",
+  fwd30: "M12 5V2l5 4-5 4V7a5 5 0 1 0 5 5h2a7 7 0 1 1-7-7Z",
+  queue: "M4 6h16v2H4V6Zm0 5h16v2H4v-2Zm0 5h10v2H4v-2Zm14 0h2v4h-2v-4Z",
+  chevDown: "M12 16.5 5.5 10l1.4-1.4L12 13.7l5.1-5.1L18.5 10 12 16.5Z",
+  close: "M6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6 6.4 5Z",
+  moon: "M12.3 3a9 9 0 1 0 8.7 11.3A7.2 7.2 0 0 1 12.3 3Z",
+  sun: "M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0-5h0v3h0V2Zm0 17h0v3h0v-3ZM2 12h3H2Zm17 0h3h-3ZM4.9 4.9 7 7 4.9 4.9ZM17 17l2.1 2.1L17 17ZM4.9 19.1 7 17l-2.1 2.1ZM17 7l2.1-2.1L17 7Z",
+};
+
+function fmtTime(sec: number): string {
+  if (!isFinite(sec) || sec < 0) sec = 0;
+  const s = Math.floor(sec % 60).toString().padStart(2, "0");
+  const m = Math.floor((sec / 60) % 60).toString().padStart(2, "0");
+  const hh = Math.floor(sec / 3600);
+  return hh > 0 ? `${hh}:${m}:${s}` : `${m}:${s}`;
+}
+
+function debounce<T extends (...args: never[]) => void>(fn: T, ms: number): T {
+  let t: number | undefined;
+  return ((...args: never[]) => {
+    if (t) clearTimeout(t);
+    t = window.setTimeout(() => fn(...args), ms);
+  }) as T;
+}
+
+function toast(msg: string): void {
+  document.querySelectorAll(".toast").forEach((t) => t.remove());
+  const el = h("div", { class: "toast" }, msg);
+  document.body.append(el);
+  requestAnimationFrame(() => el.classList.add("show"));
+  window.setTimeout(() => {
+    el.classList.remove("show");
+    window.setTimeout(() => el.remove(), 300);
+  }, 2600);
+}
+
+// ---------- state ----------
+
+let account: AccountState = { signedIn: false, storefront: "cn" };
+type View = "home" | "discover" | "library" | "search" | "show";
+let view: View = "home";
+let showId = "";
+
+const audio = new Audio();
+audio.preload = "auto";
+
+const player = {
+  queue: [] as PodcastItem[],
+  index: -1,
+  rate: 1,
+  scrubbing: false,
+};
+
+function current(): PodcastItem | null {
+  return player.queue[player.index] ?? null;
+}
+
+// ---------- queue persistence & checkpoints ----------
+
+const persistQueue = debounce(() => {
+  const state: QueueState = {
+    items: player.queue,
+    index: Math.max(player.index, 0),
+    position: Math.floor(audio.currentTime * 1000) || 0,
+    rate: player.rate,
+  };
+  void PodcastService.saveQueue(state).catch(() => {});
+}, 1500);
+
+function checkpoint(completed = false): void {
+  const item = current();
+  if (!item || item.type !== "podcast-episodes") return;
+  void PodcastService.checkpoint(item.id, Math.floor(audio.currentTime * 1000), completed).catch(() => {});
+}
+
+window.setInterval(() => {
+  if (!audio.paused) checkpoint();
+}, 15_000);
+
+audio.addEventListener("pause", () => checkpoint());
+audio.addEventListener("ended", () => {
+  checkpoint(true);
+  playNext();
+});
+
+// ---------- playback ----------
+
+async function playAt(index: number, autoplay = true): Promise<void> {
+  if (index < 0 || index >= player.queue.length) return;
+  player.index = index;
+  const item = current();
+  if (!item?.audio) {
+    toast("该内容没有可播放的音频");
+    return;
+  }
+  audio.src = item.audio;
+  audio.playbackRate = player.rate;
+  try {
+    const posMs = await PodcastService.resume(item.id);
+    if (posMs > 0) audio.currentTime = posMs / 1000;
+  } catch { /* offline or anonymous */ }
+  if (autoplay) {
+    await audio.play().catch(() => toast("播放失败，请重试"));
+  }
+  persistQueue();
+  renderMini();
+  renderFull();
+}
+
+function playItems(items: PodcastItem[], startIndex: number): void {
+  player.queue = items;
+  void playAt(startIndex);
+  openFull();
+}
+
+function toggle(): void {
+  if (audio.paused) void audio.play().catch(() => {});
+  else audio.pause();
+}
+
+function playNext(): void {
+  if (player.index + 1 < player.queue.length) void playAt(player.index + 1);
+}
+function playPrev(): void {
+  if (audio.currentTime > 3) audio.currentTime = 0;
+  else if (player.index > 0) void playAt(player.index - 1);
+}
+
+audio.addEventListener("timeupdate", () => {
+  if (player.scrubbing) return;
+  const cur = audio.currentTime;
+  const dur = audio.duration || (current()?.duration ?? 0) / 1000 || 0;
+  const pct = dur ? (cur / dur) * 100 : 0;
+  const fill = $("#mini-player .mini-progress .fill");
+  if (fill) (fill as HTMLElement).style.width = `${pct}%`;
+  const range = $("#full-player .fp-seek input") as HTMLInputElement | null;
+  if (range && document.activeElement !== range) {
+    range.value = String(Math.floor(cur));
+    range.style.background = `linear-gradient(to right, var(--accent) ${pct}%, rgba(255,255,255,0.22) ${pct}%)`;
+  }
+  const times = $("#full-player .fp-times");
+  if (times) {
+    (times.children[0] as HTMLElement).textContent = fmtTime(cur);
+    (times.children[1] as HTMLElement).textContent = fmtTime(dur);
+  }
+});
+
+audio.addEventListener("play", () => {
+  renderMini();
+  renderFull();
+});
+audio.addEventListener("pause", () => {
+  renderMini();
+  renderFull();
+});
+
+// ---------- full player colors ----------
+
+function applyPlayerColors(item: PodcastItem): void {
+  const fp = $("#full-player");
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = 8;
+      c.height = 8;
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(img, 0, 0, 8, 8);
+      const d = ctx.getImageData(0, 0, 8, 8).data;
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i] ?? 0; g += d[i + 1] ?? 0; b += d[i + 2] ?? 0; }
+      const n = d.length / 4;
+      r = Math.round((r / n) * 0.55); g = Math.round((g / n) * 0.55); b = Math.round((b / n) * 0.55);
+      fp.style.setProperty("--fp-c1", `rgb(${r},${g},${b})`);
+      fp.style.setProperty("--fp-c2", `rgb(${Math.round(r * 0.35)},${Math.round(g * 0.35)},${Math.round(b * 0.35)})`);
+    } catch { /* tainted canvas: keep defaults */ }
+  };
+  img.src = item.artwork;
+}
+
+// ---------- views ----------
+
+function card(item: PodcastItem, onClick: () => void): HTMLElement {
+  return h("div", { class: "card", onclick: onClick },
+    h("img", { class: "art", src: item.artwork, alt: item.title, loading: "lazy" }),
+    h("div", { class: "title" }, item.title),
+    item.author ? h("div", { class: "sub" }, item.author) : null,
+  );
+}
+
+function episodeRow(item: PodcastItem, onPlay: () => void): HTMLElement {
+  const row = h("div", { class: "ep", onclick: onPlay },
+    h("img", { class: "art", src: item.artwork, alt: "", loading: "lazy" }),
+    h("div", { class: "body" },
+      item.duration ? h("div", { class: "date" }, `${fmtTime(item.duration / 1000)}`) : null,
+      h("div", { class: "title" }, item.title),
+      item.description ? h("div", { class: "desc" }, item.description) : null,
+    ),
+    h("button", { class: "play-btn", title: "播放" }, svg(ICON.play)),
+  );
+  row.addEventListener("click", onPlay);
+  return row;
+}
+
+function sectionRow(title: string, items: PodcastItem[]): HTMLElement {
+  return h("div", { class: "section" },
+    h("h2", {}, title),
+    h("div", { class: "row-scroll" },
+      ...items.map((it) => card(it, () => {
+        if (it.type === "podcasts") { showId = it.id; navigate("show"); }
+        else playItems([it, ...items.filter((x) => x.type === "podcast-episodes" && x.id !== it.id)], 0);
+      })),
+    ),
+  );
+}
+
+async function renderHome(): Promise<void> {
+  const c = $("#content");
+  c.replaceChildren(h("div", { class: "loading" }, "正在加载…"));
+  try {
+    const res = await PodcastService.home(account.signedIn);
+    const children: HTMLElement[] = [
+      h("div", { class: "page-head" },
+        h("h1", {}, "主页"),
+        h("div", { class: "sub" }, account.signedIn ? `已登录 · ${account.storefront.toUpperCase()}` : "浏览公开内容"),
+      ),
+    ];
+    for (const s of res.sections) {
+      if (s.items.length) children.push(sectionRow(s.title, s.items));
+    }
+    if (res.warnings.length) children.push(h("div", { class: "empty" }, `部分栏目加载失败：${res.warnings.join("、")}`));
+    c.replaceChildren(...children);
+  } catch (e) {
+    c.replaceChildren(h("div", { class: "empty" }, `加载失败：${e instanceof Error ? e.message : e}`));
+  }
+}
+
+async function renderDiscover(): Promise<void> {
+  const c = $("#content");
+  c.replaceChildren(h("div", { class: "loading" }, "正在加载…"));
+  try {
+    const [shows, episodes] = await Promise.all([
+      PodcastService.charts(false, 30),
+      PodcastService.charts(true, 30),
+    ]);
+    c.replaceChildren(
+      h("div", { class: "page-head" }, h("h1", {}, "新发现"), h("div", { class: "sub" }, "热门榜单")),
+      h("div", { class: "section" },
+        h("h2", {}, "热门节目"),
+        h("div", { class: "grid" },
+          ...shows.map((it) => card(it, () => { showId = it.id; navigate("show"); })),
+        ),
+      ),
+      h("div", { class: "section" },
+        h("h2", {}, "热门单集"),
+        h("div", { class: "ep-list" }, ...episodes.map((it) => episodeRow(it, () => playItems([it], 0)))),
+      ),
+    );
+  } catch (e) {
+    c.replaceChildren(h("div", { class: "empty" }, `加载失败：${e instanceof Error ? e.message : e}`));
+  }
+}
+
+async function renderLibrary(): Promise<void> {
+  const c = $("#content");
+  if (!account.signedIn) {
+    c.replaceChildren(
+      h("div", { class: "page-head" }, h("h1", {}, "资料库")),
+      h("div", { class: "empty" }, "登录后同步你的关注、收藏和播放进度"),
+      h("div", { style: "text-align:center" },
+        h("button", { class: "btn primary", onclick: () => void doSignIn() }, "登录 Apple 账户"),
+      ),
+    );
+    return;
+  }
+  c.replaceChildren(h("div", { class: "loading" }, "正在加载…"));
+  try {
+    const shelves: [string, string][] = [
+      ["继续播放", "continue-playing/podcast-episodes"],
+      ["新单集", "library/new-episodes"],
+      ["我的节目", "library/podcasts"],
+      ["已保存单集", "library/podcast-episodes"],
+    ];
+    const results = await Promise.all(shelves.map(([, path]) => PodcastService.library(path).catch(() => [] as PodcastItem[])));
+    const children: HTMLElement[] = [h("div", { class: "page-head" }, h("h1", {}, "资料库"))];
+    shelves.forEach(([title], i) => {
+      const items = results[i] ?? [];
+      if (items.length) children.push(sectionRow(title, items));
+    });
+    if (children.length === 1) children.push(h("div", { class: "empty" }, "资料库还是空的"));
+    c.replaceChildren(...children);
+  } catch (e) {
+    c.replaceChildren(h("div", { class: "empty" }, `加载失败：${e instanceof Error ? e.message : e}`));
+  }
+}
+
+function renderSearch(): void {
+  const c = $("#content");
+  const input = h("input", {
+    type: "text",
+    placeholder: "搜索节目或单集…",
+    autocomplete: "off",
+    autofocus: true,
+  }) as HTMLInputElement;
+  const results = h("div", { class: "empty" }, "输入关键词开始搜索");
+
+  const run = debounce(async () => {
+    const term = input.value.trim();
+    if (!term) return;
+    results.className = "loading";
+    results.textContent = "搜索中…";
+    try {
+      const items = await PodcastService.search(term);
+      if (!items.length) {
+        results.className = "empty";
+        results.textContent = "没有结果";
+        return;
+      }
+      results.className = "";
+      results.replaceChildren(
+        h("div", { class: "section" },
+          h("h2", {}, "节目"),
+          h("div", { class: "grid" },
+            ...items.filter((i) => i.type === "podcasts").map((it) => card(it, () => { showId = it.id; navigate("show"); })),
+          ),
+        ),
+        h("div", { class: "section" },
+          h("h2", {}, "单集"),
+          h("div", { class: "ep-list" },
+            ...items.filter((i) => i.type === "podcast-episodes").map((it) => episodeRow(it, () => playItems([it], 0))),
+          ),
+        ),
+      );
+    } catch (e) {
+      results.className = "empty";
+      results.textContent = `搜索失败：${e instanceof Error ? e.message : e}`;
+    }
+  }, 350);
+  input.addEventListener("input", () => void run());
+
+  c.replaceChildren(
+    h("div", { class: "page-head" }, h("h1", {}, "搜索")),
+    h("div", { class: "search-bar" }, input),
+    results,
+  );
+  input.focus();
+}
+
+async function renderShow(): Promise<void> {
+  const c = $("#content");
+  c.replaceChildren(h("div", { class: "loading" }, "正在加载…"));
+  try {
+    const res = await PodcastService.show(showId);
+    const show = res.show;
+    const eps = res.episodes;
+    const followBtn = h("button", { class: "btn primary" }, "关注");
+    followBtn.addEventListener("click", async () => {
+      if (!account.signedIn) {
+        await doSignIn();
+        if (!account.signedIn) return;
+      }
+      const following = followBtn.textContent === "关注";
+      try {
+        await PodcastService.follow(show, following);
+        followBtn.textContent = following ? "已关注" : "关注";
+        toast(following ? "已关注该节目" : "已取消关注");
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "操作失败");
+      }
+    });
+    c.replaceChildren(
+      h("div", { class: "show-head" },
+        h("img", { class: "art", src: show.artwork, alt: show.title }),
+        h("div", { class: "info" },
+          h("h1", {}, show.title),
+          h("div", { class: "author" }, show.author),
+          show.description ? h("div", { class: "desc" }, show.description) : null,
+          h("div", { class: "show-actions" },
+            h("button", {
+              class: "btn primary",
+              onclick: () => playItems(eps, 0),
+            }, "播放最新"),
+            followBtn,
+          ),
+        ),
+      ),
+      h("div", { class: "ep-list" },
+        ...eps.map((it, i) => episodeRow(it, () => playItems(eps, i))),
+      ),
+    );
+  } catch (e) {
+    c.replaceChildren(h("div", { class: "empty" }, `加载失败：${e instanceof Error ? e.message : e}`));
+  }
+}
+
+// ---------- sidebar / navigation ----------
+
+function renderSidebar(): void {
+  const nav: [View, string, string][] = [
+    ["home", "主页", ICON.home],
+    ["discover", "新发现", ICON.explore],
+    ["library", "资料库", ICON.library],
+    ["search", "搜索", ICON.search],
+  ];
+  const sb = $("#sidebar");
+  sb.replaceChildren(
+    h("div", { class: "brand" },
+      h("div", { class: "logo" }, "🎧"),
+      "听见",
+    ),
+    ...nav.map(([v, label, icon]) => {
+      const item = h("div", { class: `nav-item${view === v ? " active" : ""}` },
+        svg(icon),
+        label,
+      );
+      item.addEventListener("click", () => navigate(v));
+      return item;
+    }),
+    h("div", { class: "spacer" }),
+    h("div", { class: "account-box" },
+      h("div", { class: "name" }, account.signedIn ? "Apple 账户" : "未登录"),
+      account.signedIn
+        ? h("button", {
+            class: "secondary",
+            onclick: async () => {
+              account = await PodcastService.signOut();
+              renderSidebar();
+              if (view === "library") void renderLibrary();
+              toast("已退出登录");
+            },
+          }, "退出登录")
+        : h("button", { onclick: () => void doSignIn() }, "登录"),
+    ),
+    (() => {
+      const themeBtn = h("div", { class: "nav-item" },
+        svg(document.documentElement.dataset.theme === "light" ? ICON.moon : ICON.sun),
+        document.documentElement.dataset.theme === "light" ? "深色模式" : "浅色模式",
+      );
+      themeBtn.addEventListener("click", () => {
+        const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+        document.documentElement.dataset.theme = next;
+        void PodcastService.setTheme(next);
+        renderSidebar();
+      });
+      return themeBtn;
+    })(),
+  );
+}
+
+async function doSignIn(): Promise<void> {
+  toast("正在打开 Apple 登录页面…");
+  try {
+    account = await PodcastService.signIn();
+  } catch {
+    account = await PodcastService.account();
+  }
+  renderSidebar();
+  if (account.signedIn) {
+    toast("登录成功，已同步你的资料库");
+    if (view === "library") void renderLibrary();
+    else if (view === "home") void renderHome();
+  }
+}
+
+function navigate(v: View): void {
+  view = v;
+  renderSidebar();
+  switch (v) {
+    case "home": void renderHome(); break;
+    case "discover": void renderDiscover(); break;
+    case "library": void renderLibrary(); break;
+    case "search": renderSearch(); break;
+    case "show": void renderShow(); break;
+  }
+}
+
+// ---------- mini player ----------
+
+function renderMini(): void {
+  const bar = $("#mini-player");
+  const item = current();
+  if (!item) {
+    bar.classList.remove("visible");
+    return;
+  }
+  bar.classList.add("visible");
+  const art = h("img", { class: "art", src: item.artwork, alt: "" });
+  art.addEventListener("click", openFull);
+  const body = h("div", { class: "body" },
+    h("div", { class: "title" }, item.title),
+    h("div", { class: "sub" }, item.author),
+  );
+  body.addEventListener("click", openFull);
+  const playBtn = h("button", { class: "pbtn primary" }, svg(audio.paused ? ICON.play : ICON.pause));
+  playBtn.addEventListener("click", toggle);
+  const nextBtn = h("button", { class: "pbtn" }, svg(ICON.next));
+  nextBtn.addEventListener("click", playNext);
+  bar.replaceChildren(
+    h("div", { class: "mini-progress" }, h("div", { class: "fill" })),
+    art,
+    body,
+    playBtn,
+    nextBtn,
+  );
+}
+
+// ---------- full player ----------
+
+function openFull(): void {
+  if (!current()) return;
+  $("#full-player").classList.remove("hidden");
+  renderFull();
+}
+
+function closeFull(): void {
+  $("#full-player").classList.add("hidden");
+  $("#full-player .queue-panel")?.classList.add("hidden");
+}
+
+function renderFull(): void {
+  const fp = $("#full-player");
+  const item = current();
+  if (!item) return;
+  if (!fp.classList.contains("hidden")) applyPlayerColors(item);
+  fp.classList.toggle("playing", !audio.paused);
+
+  const durSec = (audio.duration || item.duration / 1000 || 0);
+
+  const cover = h("img", { class: "cover", src: item.artwork, alt: item.title });
+
+  const titleEl = h("div", { class: "fp-title" }, h("span", {}, item.title));
+  // marquee only when the title overflows
+  requestAnimationFrame(() => {
+    if (titleEl.scrollWidth > titleEl.clientWidth) titleEl.classList.add("marquee");
+  });
+
+  const seek = h("input", {
+    type: "range",
+    min: "0",
+    max: String(Math.floor(durSec) || 1),
+    step: "1",
+    value: String(Math.floor(audio.currentTime)),
+  }) as HTMLInputElement;
+  seek.addEventListener("input", () => {
+    player.scrubbing = true;
+    (fp.querySelector(".fp-times")!.children[0] as HTMLElement).textContent = fmtTime(Number(seek.value));
+  });
+  seek.addEventListener("change", () => {
+    audio.currentTime = Number(seek.value);
+    player.scrubbing = false;
+    checkpoint();
+  });
+
+  const backBtn = h("button", { class: "pbtn", title: "后退 15 秒" }, svg(ICON.back15));
+  backBtn.addEventListener("click", () => { audio.currentTime = Math.max(0, audio.currentTime - 15); });
+  const fwdBtn = h("button", { class: "pbtn", title: "前进 30 秒" }, svg(ICON.fwd30));
+  fwdBtn.addEventListener("click", () => { audio.currentTime = audio.currentTime + 30; });
+  const prevBtn = h("button", { class: "pbtn" }, svg(ICON.prev));
+  prevBtn.addEventListener("click", playPrev);
+  const nextBtn = h("button", { class: "pbtn" }, svg(ICON.next));
+  nextBtn.addEventListener("click", playNext);
+  const playBtn = h("button", { class: "pbtn primary" }, svg(audio.paused ? ICON.play : ICON.pause));
+  playBtn.addEventListener("click", toggle);
+
+  const speed = h("select", { title: "播放速度" },
+    ...[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3].map((r) =>
+      h("option", { value: String(r), selected: r === player.rate }, `${r}x`),
+    ),
+  ) as HTMLSelectElement;
+  speed.addEventListener("change", () => {
+    player.rate = Number(speed.value);
+    audio.playbackRate = player.rate;
+    persistQueue();
+  });
+
+  const queueBtn = h("button", { class: "toggle" }, "播放队列");
+  queueBtn.addEventListener("click", () => {
+    $("#full-player .queue-panel")?.classList.toggle("hidden");
+    renderQueuePanel();
+  });
+
+  const closeBtn = h("button", { class: "pbtn" }, svg(ICON.chevDown));
+  closeBtn.addEventListener("click", closeFull);
+
+  fp.replaceChildren(
+    h("div", { class: "fp-close" }, closeBtn),
+    h("div", { class: "cover-wrap" }, cover),
+    h("div", { class: "fp-meta" },
+      titleEl,
+      h("div", { class: "fp-author" }, item.author),
+    ),
+    h("div", { class: "fp-seek" },
+      seek,
+      h("div", { class: "fp-times" },
+        h("span", {}, fmtTime(audio.currentTime)),
+        h("span", {}, fmtTime(durSec)),
+      ),
+    ),
+    h("div", { class: "fp-controls" }, prevBtn, backBtn, playBtn, fwdBtn, nextBtn),
+    h("div", { class: "fp-extras" }, speed, queueBtn),
+    h("div", { class: "queue-panel hidden" }),
+  );
+}
+
+function renderQueuePanel(): void {
+  const panel = $("#full-player .queue-panel");
+  if (!panel) return;
+  panel.replaceChildren(
+    h("h3", {}, "播放队列"),
+    ...player.queue.map((it, i) => {
+      const row = h("div", { class: `queue-item${i === player.index ? " current" : ""}` },
+        h("img", { class: "art", src: it.artwork, alt: "" }),
+        h("div", { style: "min-width:0" },
+          h("div", { class: "t" }, it.title),
+          h("div", { class: "s" }, it.author),
+        ),
+      );
+      row.addEventListener("click", () => void playAt(i));
+      return row;
+    }),
+  );
+}
+
+// ---------- global keys ----------
+
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target as HTMLElement).tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    toggle();
+  } else if (e.code === "ArrowRight" && e.shiftKey) {
+    audio.currentTime += 30;
+  } else if (e.code === "ArrowLeft" && e.shiftKey) {
+    audio.currentTime = Math.max(0, audio.currentTime - 15);
+  } else if (e.code === "Escape") {
+    closeFull();
+  }
+});
+
+window.addEventListener("beforeunload", () => {
+  checkpoint();
+  persistQueue();
+});
+
+// ---------- boot ----------
+
+(async () => {
+  const theme = await PodcastService.theme().catch(() => "dark");
+  document.documentElement.dataset.theme = theme;
+  renderSidebar();
+
+  try {
+    account = await PodcastService.account();
+    renderSidebar();
+  } catch { /* keep anonymous */ }
+
+  navigate("home");
+
+  // restore the saved queue without autoplay
+  try {
+    const q = await PodcastService.loadQueue();
+    if (q.items.length) {
+      player.queue = q.items;
+      player.rate = q.rate || 1;
+      if (q.index >= 0 && q.index < q.items.length) {
+        await playAt(q.index, false);
+        if (q.position > 0) audio.currentTime = q.position / 1000;
+        renderMini();
+      }
+    }
+  } catch { /* fresh start */ }
+})();
