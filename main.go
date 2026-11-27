@@ -18,13 +18,14 @@ func main() {
 
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:           "听见播客",
+			Title:           "馨Cast",
 			Width:           1200,
 			Height:          780,
 			MinWidth:        860,
 			MinHeight:       560,
-			BackgroundColor: "#0f1115",
+			BackgroundColor: "#111114",
 			StateKey:        "main",
+			Frameless:       true,
 			URL:             "/",
 		})
 	})

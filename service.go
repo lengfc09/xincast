@@ -237,7 +237,7 @@ func (s *PodcastService) Theme() string {
 }
 
 func (s *PodcastService) SetTheme(theme string) {
-	if theme != "light" && theme != "dark" {
+	if theme != "light" && theme != "dark" && theme != "auto" {
 		return
 	}
 	s.settings.Set(theme)

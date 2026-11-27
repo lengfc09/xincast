@@ -1,8 +1,8 @@
 import { defineConfig } from "mygo-cli";
 
 export default defineConfig({
-  name: "windowspodcast",
-  identifier: "com.example.windowspodcast",
+  name: "馨Cast",
+  identifier: "com.ben.xincast",
   version: "0.1.0",
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
   // buildCommand and embeds frontendDist into the app.

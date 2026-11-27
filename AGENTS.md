@@ -1,4 +1,4 @@
-# 听见播客（Windows 版 Apple Podcasts 客户端）— agent handoff
+# 馨Cast（Windows 版 Apple Podcasts 客户端）— agent handoff
 
 MyGo (Go + WebView2) 桌面应用，Web 前端（Vite + TypeScript，无框架）。数据源为
 Apple Podcasts 网页版同款 amp-api（未公开接口，可能随时变化）。
@@ -41,5 +41,4 @@ Apple Podcasts 网页版同款 amp-api（未公开接口，可能随时变化）
 - 系统媒体控制（SMTC）/ 媒体键、托盘最小化、全局快捷键
 - 睡眠定时、下载离线、封面取色到窗口背景的更精细动效
 - 长期 auth 续期、跨设备进度冲突（Apple 侧限制）
-- 应用名/标识（mygo.config.ts 的 name/identifier）还是 scaffold 默认值，
-  交付前改成正式名
+- 磨砂胶囊/列表行式的进一步 Apple 化打磨（当前为卡片式列表）

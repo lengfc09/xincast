@@ -5,6 +5,7 @@ import {
   type PodcastItem,
   type QueueState,
 } from "./mygo";
+import { currentWindow, isMyGo } from "mygo-runtime";
 
 // ---------- tiny DOM helpers ----------
 
@@ -41,6 +42,9 @@ function svg(path: string, viewBox = "0 0 24 24"): SVGSVGElement {
 
 const ICON = {
   home: "M12 3.2 3 10.5V21h6v-6h6v6h6V10.5L12 3.2Z",
+  winMin: "M5 11h14v2H5z",
+  winMax: "M6 6h12v12H6V6zm2 2v8h8V8H8z",
+  winClose: "M6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6 6.4 5Z",
   explore: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm3.6 5.4-2.1 5.1-5.1 2.1 2.1-5.1 5.1-2.1Z",
   library: "M4 4h2v16H4V4Zm4 0h2v16H8V4Zm4 0.6 7 15.4-1.8.9L10.2 5.5 12 4.6Z",
   search: "M10.5 3a7.5 7.5 0 1 0 4.55 13.46l4.24 4.24 1.42-1.42-4.24-4.24A7.5 7.5 0 0 0 10.5 3Zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z",
@@ -90,6 +94,26 @@ let account: AccountState = { signedIn: false, storefront: "cn" };
 type View = "home" | "discover" | "library" | "search" | "show";
 let view: View = "home";
 let showId = "";
+
+type ThemePref = "auto" | "light" | "dark";
+let themePref: ThemePref = "auto";
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+function applyTheme(): void {
+  const resolved = themePref === "auto" ? (systemDark.matches ? "dark" : "light") : themePref;
+  document.documentElement.dataset.theme = resolved;
+}
+
+function setThemePref(p: ThemePref): void {
+  themePref = p;
+  applyTheme();
+  void PodcastService.setTheme(p).catch(() => {});
+  renderSidebar();
+}
+
+systemDark.addEventListener("change", () => {
+  if (themePref === "auto") applyTheme();
+});
 
 const audio = new Audio();
 audio.preload = "auto";
@@ -145,6 +169,7 @@ async function playAt(index: number, autoplay = true): Promise<void> {
   }
   audio.src = item.audio;
   audio.playbackRate = player.rate;
+  setGlow(item.artwork);
   try {
     const posMs = await PodcastService.resume(item.id);
     if (posMs > 0) audio.currentTime = posMs / 1000;
@@ -205,6 +230,11 @@ audio.addEventListener("pause", () => {
 });
 
 // ---------- full player colors ----------
+
+function setGlow(url: string): void {
+  if (!url) return;
+  document.getElementById("glow")?.style.setProperty("--glow-img", `url("${url}")`);
+}
 
 function applyPlayerColors(item: PodcastItem): void {
   const fp = $("#full-player");
@@ -270,6 +300,7 @@ async function renderHome(): Promise<void> {
   c.replaceChildren(h("div", { class: "loading" }, "正在加载…"));
   try {
     const res = await PodcastService.home(account.signedIn);
+    setGlow(res.sections[0]?.items[0]?.artwork ?? "");
     const children: HTMLElement[] = [
       h("div", { class: "page-head" },
         h("h1", {}, "主页"),
@@ -294,6 +325,7 @@ async function renderDiscover(): Promise<void> {
       PodcastService.charts(false, 30),
       PodcastService.charts(true, 30),
     ]);
+    setGlow(shows[0]?.artwork ?? "");
     c.replaceChildren(
       h("div", { class: "page-head" }, h("h1", {}, "新发现"), h("div", { class: "sub" }, "热门榜单")),
       h("div", { class: "section" },
@@ -404,6 +436,7 @@ async function renderShow(): Promise<void> {
     const res = await PodcastService.show(showId);
     const show = res.show;
     const eps = res.episodes;
+    setGlow(show.artwork);
     const followBtn = h("button", { class: "btn primary" }, "关注");
     followBtn.addEventListener("click", async () => {
       if (!account.signedIn) {
@@ -457,7 +490,7 @@ function renderSidebar(): void {
   sb.replaceChildren(
     h("div", { class: "brand" },
       h("div", { class: "logo" }, "🎧"),
-      "听见",
+      "馨Cast",
     ),
     ...nav.map(([v, label, icon]) => {
       const item = h("div", { class: `nav-item${view === v ? " active" : ""}` },
@@ -483,17 +516,15 @@ function renderSidebar(): void {
         : h("button", { onclick: () => void doSignIn() }, "登录"),
     ),
     (() => {
-      const themeBtn = h("div", { class: "nav-item" },
-        svg(document.documentElement.dataset.theme === "light" ? ICON.moon : ICON.sun),
-        document.documentElement.dataset.theme === "light" ? "深色模式" : "浅色模式",
+      const segBtn = (label: string, v: ThemePref) => {
+        const b = h("button", { class: `seg-btn${themePref === v ? " active" : ""}` }, label);
+        b.addEventListener("click", () => setThemePref(v));
+        return b;
+      };
+      return h("div", { class: "theme-row" },
+        h("div", { class: "theme-label" }, "外观"),
+        h("div", { class: "seg" }, segBtn("自动", "auto"), segBtn("浅色", "light"), segBtn("深色", "dark")),
       );
-      themeBtn.addEventListener("click", () => {
-        const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
-        document.documentElement.dataset.theme = next;
-        void PodcastService.setTheme(next);
-        renderSidebar();
-      });
-      return themeBtn;
     })(),
   );
 }
@@ -527,6 +558,16 @@ function navigate(v: View): void {
 
 // ---------- mini player ----------
 
+const SPEEDS = [1, 1.25, 1.5, 2, 3, 0.75, 0.5];
+
+function cycleSpeed(): void {
+  const i = SPEEDS.indexOf(player.rate);
+  player.rate = SPEEDS[(i + 1) % SPEEDS.length] ?? 1;
+  audio.playbackRate = player.rate;
+  persistQueue();
+  renderMini();
+}
+
 function renderMini(): void {
   const bar = $("#mini-player");
   const item = current();
@@ -542,16 +583,28 @@ function renderMini(): void {
     h("div", { class: "sub" }, item.author),
   );
   body.addEventListener("click", openFull);
+  const speedBtn = h("button", { class: "pill-speed", title: "播放速度" }, `${player.rate}x`);
+  speedBtn.addEventListener("click", cycleSpeed);
+  const backBtn = h("button", { class: "pbtn", title: "后退 15 秒" }, svg(ICON.back15));
+  backBtn.addEventListener("click", () => { audio.currentTime = Math.max(0, audio.currentTime - 15); });
   const playBtn = h("button", { class: "pbtn primary" }, svg(audio.paused ? ICON.play : ICON.pause));
   playBtn.addEventListener("click", toggle);
+  const fwdBtn = h("button", { class: "pbtn", title: "前进 30 秒" }, svg(ICON.fwd30));
+  fwdBtn.addEventListener("click", () => { audio.currentTime = audio.currentTime + 30; });
   const nextBtn = h("button", { class: "pbtn" }, svg(ICON.next));
   nextBtn.addEventListener("click", playNext);
+  const queueBtn = h("button", { class: "pbtn", title: "播放队列" }, svg(ICON.queue));
+  queueBtn.addEventListener("click", () => {
+    openFull();
+    $("#full-player .queue-panel")?.classList.remove("hidden");
+    renderQueuePanel();
+  });
   bar.replaceChildren(
-    h("div", { class: "mini-progress" }, h("div", { class: "fill" })),
+    h("div", { class: "pill-left" }, speedBtn, backBtn, playBtn, fwdBtn),
     art,
     body,
-    playBtn,
-    nextBtn,
+    h("div", { class: "pill-right" }, nextBtn, queueBtn),
+    h("div", { class: "mini-progress" }, h("div", { class: "fill" })),
   );
 }
 
@@ -622,6 +675,7 @@ function renderFull(): void {
     player.rate = Number(speed.value);
     audio.playbackRate = player.rate;
     persistQueue();
+    renderMini();
   });
 
   const queueBtn = h("button", { class: "toggle" }, "播放队列");
@@ -696,9 +750,26 @@ window.addEventListener("beforeunload", () => {
 
 // ---------- boot ----------
 
+function renderTitlebar(): void {
+  const bar = $("#titlebar");
+  const btn = (icon: string, cls: string, title: string, fn: () => void) => {
+    const b = h("button", { class: `win-btn ${cls}`, title }, svg(icon));
+    b.addEventListener("click", fn);
+    return b;
+  };
+  const noop = () => {};
+  bar.replaceChildren(
+    btn(ICON.winMin, "min", "最小化", isMyGo() ? () => currentWindow.minimize() : noop),
+    btn(ICON.winMax, "max", "最大化", isMyGo() ? () => currentWindow.toggleMaximize() : noop),
+    btn(ICON.winClose, "close", "关闭", isMyGo() ? () => currentWindow.close() : noop),
+  );
+}
+
 (async () => {
-  const theme = await PodcastService.theme().catch(() => "dark");
-  document.documentElement.dataset.theme = theme;
+  renderTitlebar();
+  const saved = await PodcastService.theme().catch(() => "auto");
+  themePref = saved === "light" || saved === "dark" ? saved : "auto";
+  applyTheme();
   renderSidebar();
 
   try {

@@ -189,7 +189,7 @@ type Settings struct {
 }
 
 func OpenSettings(dir string) *Settings {
-	s := &Settings{path: filepath.Join(dir, "settings.json"), Theme: "dark"}
+	s := &Settings{path: filepath.Join(dir, "settings.json"), Theme: "auto"}
 	if data, err := os.ReadFile(s.path); err == nil {
 		_ = json.Unmarshal(data, &s)
 	}
