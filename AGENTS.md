@@ -56,7 +56,12 @@ Apple Podcasts 网页版同款 amp-api（未公开接口，可能随时变化）
   步骤（编号命令，可直接执行）/ 预期（每步期望输出、资产清单）/
   回报（附真实输出：命令结果、哈希、URL，禁止只说"成功"）
 - **发布**：版本号 + CHANGELOG 提交在前，构建在后；同版本多平台靠
-  `mygo build -upload` 补传（自动合并 SHA256SUMS）；传完由另一侧独立复核
+  `mygo build -upload` 补传（自动合并 SHA256SUMS）；传完由另一侧独立复核。
+  **publish 前双平台资产齐活**：updater 只从最新 release 取
+  `update-<target>.json`、不回退旧 release，另一平台缺资产会让它的更新检查
+  404 报"检查失败"直到下次带齐。即使是单平台修复，也由另一侧跑一次
+  `mygo build -upload`（约 30 秒，无代码变更也会带上清单和 tar.gz）补位后
+  再 publish
 - **密钥**：文件方式传递、用完即删、不进聊天记录；权威副本只存一处
 - 本文件随 git 传播，Mac 侧改动后 `git pull` 同步
 
