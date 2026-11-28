@@ -11,19 +11,19 @@
   --accent: #bf5af2;
   --accent-strong: #a34de0;
   --glass-bg: rgba(30, 34, 42, 0.42);
-  --glass-bg-solid: rgba(28, 32, 40, 0.58);
-  --glass-tint: rgba(52, 57, 65, 0.55);
+  --glass-bg-solid: rgba(28, 32, 40, 0.68);
+  --glass-tint: rgba(52, 57, 65, 0.72);
   --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-overlay: rgba(255, 255, 255, 0.05);
+  --glass-overlay: rgba(255, 255, 255, 0.025);
   --glass-blur: 22px;
-  --glass-sat: 160%;
-  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --glass-sat: 130%;
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.65);
   --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --glass-hover: rgba(255, 255, 255, 0.09);
   --line: rgba(255, 255, 255, 0.12);
   --foreground: var(--text);
   --muted: var(--text2);
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.65);
   --placeholder: #23272f;
   --sel: rgba(255, 255, 255, 0.08);
   --radius: 18px;
@@ -32,6 +32,10 @@
 
   --ease: cubic-bezier(0.32, 0.72, 0.28, 1);
   --dur: 320ms;
+  /* Castflow motion tokens (MotionTokens.kt): fast out, long soft settle */
+  --ease-enter: cubic-bezier(0.18, 0.78, 0.22, 1);
+  --ease-exit: cubic-bezier(0.35, 0, 0.18, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1); /* FastOutSlowIn */
 }
 
 [data-theme="light"] {
@@ -43,19 +47,19 @@
   --accent: #a34de0;
   --accent-strong: #8a3dc4;
   --glass-bg: rgba(255, 255, 255, 0.5);
-  --glass-bg-solid: rgba(255, 255, 255, 0.66);
-  --glass-tint: rgba(255, 255, 255, 0.42);
-  --glass-border: rgba(255, 255, 255, 0.75);
-  --glass-overlay: rgba(255, 255, 255, 0.06);
+  --glass-bg-solid: rgba(255, 255, 255, 0.72);
+  --glass-tint: rgba(255, 255, 255, 0.48);
+  --glass-border: rgba(255, 255, 255, 0.7);
+  --glass-overlay: rgba(255, 255, 255, 0.04);
   --glass-blur: 22px;
   --glass-sat: 150%;
-  --glass-shadow: 0 12px 32px rgba(30, 40, 70, 0.14);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.1), 0 2px 8px rgba(0, 0, 0, 0.08);
   --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.65);
   --glass-hover: rgba(23, 26, 32, 0.07);
   --line: rgba(23, 26, 32, 0.12);
   --foreground: var(--text);
   --muted: var(--text2);
-  --shadow: 0 12px 32px rgba(30, 40, 70, 0.14);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.1), 0 2px 8px rgba(0, 0, 0, 0.08);
   --placeholder: #e4e8ef;
   --sel: rgba(23, 26, 32, 0.08);
   --glow-opacity: 0.55;
@@ -177,7 +181,23 @@ body {
   font-size: 13px;
 }
 
+/* Castflow tabSelection: selection is a separate indicator that slides
+   between items on a spring (main.ts), not a background swap */
+.nav-list { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.nav-ind {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--sel);
+  pointer-events: none;
+}
+
 .nav-item {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -186,18 +206,20 @@ body {
   color: var(--text2);
   font-size: 14.5px;
   cursor: pointer;
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), transform 140ms var(--ease);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), transform 160ms var(--ease-soft);
 }
 .nav-item:hover { background: var(--sel); color: var(--text); }
-.nav-item:active { transform: scale(0.98); }
+.nav-item:active { transform: scale(0.97); }
 .nav-item.active {
-  background: var(--sel);
+  background: transparent;
   color: var(--text);
   font-weight: 640;
 }
 .nav-item svg { width: 20px; height: 20px; }
 
-.sidebar .spacer { flex: 1; }
+/* the sidebar is #sidebar (an id, not a class): this must not be written
+   .sidebar .spacer or the flex:1 never matches and the bottom block floats */
+#sidebar .spacer { flex: 1; }
 
 .theme-row { padding: 10px 10px 2px; }
 .theme-label { font-size: 10.5px; color: var(--text2); margin-bottom: 7px; letter-spacing: 0.5px; }
@@ -491,15 +513,19 @@ body {
   gap: 8px;
   padding: 0 16px;
   z-index: 40;
-  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  transform: translateY(var(--pill-shift, 0px)) scale(var(--pill-scale, 1));
+  opacity: var(--pill-fade, 1);
+  /* transform/opacity are driven per-frame by the Castflow-style spring in
+     main.ts — a CSS transition here would fight it */
+  transition: box-shadow var(--dur) var(--ease);
 }
 #mini-player.visible { display: flex; }
 
-/* scroll dynamics: make room when scrolling down, lift when scrolling up */
-#mini-player.tuck { transform: translateY(13px); opacity: 0.88; }
-#mini-player.rise { transform: translateY(-7px); }
+/* scroll dynamics: the pill tracks the scroll while it moves (JS drives
+   --pill-shift/--pill-scale/--pill-fade with the transition off), sinking
+   when scrolling down and rising when scrolling up, then eases home */
 /* hover affordance: the pill glows like it can be clicked (transform is
-   reserved for the scroll tuck/rise, so feedback uses shadow/border only) */
+   reserved for the scroll dynamics, so feedback uses shadow/border only) */
 #mini-player:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   box-shadow:
@@ -513,6 +539,7 @@ body {
   transition: transform 300ms var(--ease);
 }
 #mini-player .art:hover { transform: scale(1.06); }
+#mini-player .art:active { transform: scale(0.97); }
 #mini-player.scrolling {
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
@@ -534,8 +561,10 @@ body {
   border-radius: 999px;
   cursor: pointer;
   margin-right: 4px;
+  transition: transform 160ms var(--ease-soft), background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .pill-speed:hover { background: var(--sel); color: var(--text); }
+.pill-speed:active { transform: scale(0.97); }
 
 #mini-player .art {
   width: 44px;
@@ -627,13 +656,16 @@ body {
   align-items: center;
   justify-content: center;
   gap: 22px;
-  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+  /* Castflow playerEnter: 460ms, enter easing */
+  transition: opacity 460ms var(--ease-enter), transform 460ms var(--ease-enter);
   background: linear-gradient(175deg, var(--fp-c1, #2a3350), var(--fp-c2, #141821) 62%);
 }
 #full-player.hidden {
   opacity: 0;
   pointer-events: none;
   transform: translateY(26px);
+  /* Castflow playerExit: 620ms, FastOutSlowIn */
+  transition: opacity 620ms var(--ease-soft), transform 620ms var(--ease-soft);
 }
 
 #full-player .cover-wrap { position: relative; }

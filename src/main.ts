@@ -624,14 +624,17 @@ function renderSidebar(): void {
       h("div", { class: "logo" }, "🎧"),
       "馨Cast",
     ),
-    ...nav.map(([v, label, icon]) => {
-      const item = h("div", { class: `nav-item${view === v ? " active" : ""}` },
-        svg(icon),
-        label,
-      );
-      item.addEventListener("click", () => navigate(v));
-      return item;
-    }),
+    h("div", { class: "nav-list" },
+      h("div", { class: "nav-ind" }),
+      ...nav.map(([v, label, icon]) => {
+        const item = h("div", { class: `nav-item${view === v ? " active" : ""}` },
+          svg(icon),
+          label,
+        );
+        item.addEventListener("click", () => navigate(v));
+        return item;
+      }),
+    ),
     h("div", { class: "spacer" }),
     h("div", { class: "account-box" },
       h("div", { class: "name" }, account.signedIn ? "Apple 账户" : "未登录"),
@@ -652,6 +655,7 @@ function renderSidebar(): void {
       );
     })(),
   );
+  syncNavIndicator();
 }
 
 async function renderAccount(): Promise<void> {
@@ -830,23 +834,97 @@ function setSleepTimer(mode: "off" | "end" | "min", minutes?: number): void {
 const mainEl = $("#main");
 let lastScrollTop = 0;
 let scrollIdle: number | undefined;
+
+// ---------- Castflow-style motion ----------
+// Values chase targets through critically damped springs (Castflow
+// MotionTokens: spring(dampingRatio 1, stiffness 340) for the dock morph,
+// 420 for the tab selection) — no overshoot, always settling.
+
+function makeSpring(stiffness: number, onMove: (v: number) => void) {
+  let value = 0;
+  let vel = 0;
+  let target = 0;
+  let raf = 0;
+  let last = 0;
+  const tick = (now: number) => {
+    const dt = Math.min(32, Math.max(8, now - last)) / 1000;
+    last = now;
+    const c = 2 * Math.sqrt(stiffness); // dampingRatio = 1 (critically damped)
+    vel += (stiffness * (target - value) - c * vel) * dt;
+    value += vel * dt;
+    if (Math.abs(target - value) < 0.05 && Math.abs(vel) < 0.05) {
+      value = target;
+      vel = 0;
+      raf = 0;
+    } else {
+      raf = requestAnimationFrame(tick);
+    }
+    onMove(value);
+  };
+  return {
+    to(t: number): void {
+      target = t;
+      if (!raf) {
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    },
+    jump(v: number): void {
+      value = target = v;
+      vel = 0;
+      onMove(value);
+    },
+    // paint re-emits the current value without moving (after a re-render).
+    paint(): void {
+      onMove(value);
+    },
+  };
+}
+
+// The pill's scroll dynamics: sink when scrolling down, rise when
+// scrolling up, spring home when the scroll stops. The entrance rises
+// the pill in from below the same way.
+const PILL_TUCK = 52; // px the pill may sink
+const PILL_RISE = 26; // px the pill may lift
+let pillTarget = 0;
+
+function applyPill(px: number): void {
+  const bar = $("#mini-player");
+  bar.style.setProperty("--pill-shift", `${px}px`);
+  bar.style.setProperty("--pill-scale", String(1 - px * 0.00115));
+  bar.style.setProperty("--pill-fade", String(Math.max(0.8, 1 - Math.max(0, px) * 0.0038)));
+}
+const pillSpring = makeSpring(340, applyPill);
+
+// The sidebar's selection indicator slides between nav items.
+const navSpring = makeSpring(420, (v) => {
+  const ind = $("#sidebar .nav-ind");
+  if (ind) ind.style.transform = `translateY(${v}px)`;
+});
+
+function syncNavIndicator(): void {
+  const active = $("#sidebar .nav-item.active");
+  const ind = $("#sidebar .nav-ind");
+  if (!active || !ind) return;
+  navSpring.paint(); // the rebuilt indicator resumes where the spring is
+  navSpring.to(active.offsetTop);
+}
+
 mainEl.addEventListener("scroll", () => {
   const bar = $("#mini-player");
   if (!bar.classList.contains("visible")) return;
   const st = mainEl.scrollTop;
-  if (st > lastScrollTop + 2) {
-    bar.classList.add("tuck");
-    bar.classList.remove("rise");
-  } else if (st < lastScrollTop - 2) {
-    bar.classList.add("rise");
-    bar.classList.remove("tuck");
-  }
+  const d = st - lastScrollTop;
   lastScrollTop = st;
+  pillTarget = Math.max(-PILL_RISE, Math.min(PILL_TUCK, pillTarget + d * 0.7));
+  pillSpring.to(pillTarget);
   bar.classList.add("scrolling");
   if (scrollIdle) clearTimeout(scrollIdle);
   scrollIdle = window.setTimeout(() => {
-    bar.classList.remove("scrolling", "tuck", "rise");
-  }, 220);
+    bar.classList.remove("scrolling");
+    pillTarget = 0;
+    pillSpring.to(0); // the spring settles the pill home
+  }, 240);
 });
 
 // ---------- mini player ----------
@@ -868,7 +946,14 @@ function renderMini(): void {
     bar.classList.remove("visible");
     return;
   }
+  const wasHidden = !bar.classList.contains("visible");
   bar.classList.add("visible");
+  if (wasHidden) {
+    // Castflow-style entrance: the pill rises in from below on the spring.
+    pillTarget = 0;
+    pillSpring.jump(18);
+    pillSpring.to(0);
+  }
   const art = h("img", { class: "art", src: item.artwork, alt: "" });
   art.addEventListener("click", openFull);
   const body = h("div", { class: "body" },
