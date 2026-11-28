@@ -92,7 +92,7 @@ function toast(msg: string): void {
 }
 
 // glassSelect: a styled dropdown (native select popups cannot be themed).
-function glassSelect(current: string, options: [string, string][], onPick: (v: string) => void): HTMLElement {
+function glassSelect(current: string, options: [string, string][], onPick: (v: string) => void, btnClass = "toggle", icon?: string): HTMLElement {
   const menu = h("div", { class: "soft-menu hidden" },
     ...options.map(([v, label]) => {
       const row = h("div", { class: `soft-opt${v === current ? " on" : ""}` }, label);
@@ -104,7 +104,7 @@ function glassSelect(current: string, options: [string, string][], onPick: (v: s
       return row;
     }),
   );
-  const btn = h("button", { class: "toggle" }, options.find(([v]) => v === current)?.[1] ?? "选项");
+  const btn = h("button", { class: btnClass }, icon ? svg(icon) : (options.find(([v]) => v === current)?.[1] ?? "选项"));
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
     document.querySelectorAll(".soft-menu:not(.hidden)").forEach((m) => m.classList.add("hidden"));
@@ -306,27 +306,24 @@ function petalSvg(size: number, color: string): SVGSVGElement {
 }
 
 function petalEls(n: number): HTMLElement[] {
-  const specs = [
-    { l: 5, size: 16, fall: 15, delay: 0, color: 0 },
-    { l: 18, size: 11, fall: 19, delay: 6, color: 2 },
-    { l: 31, size: 20, fall: 13, delay: 11, color: 1 },
-    { l: 44, size: 13, fall: 17, delay: 3, color: 4 },
-    { l: 56, size: 17, fall: 14, delay: 9, color: 3 },
-    { l: 68, size: 12, fall: 21, delay: 14, color: 5 },
-    { l: 79, size: 19, fall: 16, delay: 5, color: 0 },
-    { l: 89, size: 14, fall: 18, delay: 12, color: 2 },
-  ];
-  return specs.slice(0, n).map((p, i) =>
-    h("div", {
+  const out: HTMLElement[] = [];
+  for (let i = 0; i < n; i++) {
+    const l = 2 + ((i * 37) % 94);
+    const size = 10 + ((i * 7) % 11);
+    const fall = 11 + ((i * 5) % 11);
+    const delay = (i * 3) % 17;
+    const color = PETAL_COLORS[i % PETAL_COLORS.length] ?? "#e2557d";
+    out.push(h("div", {
       class: "petal-fall",
-      style: `left:${p.l}%; animation-duration:${p.fall}s; animation-delay:-${p.delay}s;`,
+      style: `left:${l}%; animation-duration:${fall}s; animation-delay:-${delay}s;`,
     },
       h("div", {
         class: "petal-sway",
-        style: `animation-duration:${3.4 + (i % 4) * 0.6}s; animation-delay:-${p.delay * 0.7}s;`,
-      }, petalSvg(p.size, PETAL_COLORS[p.color] ?? "#e2557d")),
-    ),
-  );
+        style: `animation-duration:${3.2 + (i % 5) * 0.5}s; animation-delay:-${delay * 0.7}s;`,
+      }, petalSvg(size, color)),
+    ));
+  }
+  return out;
 }
 
 function vinylView(item: PodcastItem): HTMLElement {
@@ -962,9 +959,10 @@ function renderFull(): void {
       renderMini();
       renderFull();
     },
+    "dock-btn",
   );
 
-  const modeBtn = h("button", { class: "toggle", title: "切换播放器界面" }, playerMode === "vinyl" ? "封面" : "唱片");
+  const modeBtn = h("button", { class: "fp-mode-btn", title: "切换播放器界面（唱片/封面）" }, playerMode === "vinyl" ? "🖼" : "📀");
   modeBtn.addEventListener("click", () => {
     playerMode = playerMode === "vinyl" ? "cover" : "vinyl";
     void PodcastService.setPlayerMode(playerMode).catch(() => {});
@@ -972,7 +970,7 @@ function renderFull(): void {
   });
 
   const petalSlider = h("input", {
-    type: "range", min: "0", max: "8", step: "1",
+    type: "range", min: "0", max: "24", step: "1",
     value: String(petalCount), class: "petal-slider", title: "花瓣数量",
   }) as HTMLInputElement;
   petalSlider.addEventListener("input", () => {
@@ -982,11 +980,9 @@ function renderFull(): void {
   petalSlider.addEventListener("change", () => {
     void PodcastService.setPetals(petalCount).catch(() => {});
   });
-  const petalCtl = playerMode === "vinyl"
-    ? h("div", { class: "petal-ctl" }, h("span", { class: "petal-icon" }, "🌸"), petalSlider)
-    : null;
+  const petalCtl = playerMode === "vinyl" ? petalSlider : null;
 
-  const queueBtn = h("button", { class: "toggle" }, "播放队列");
+  const queueBtn = h("button", { class: "dock-btn", title: "播放队列" }, svg(ICON.queue));
   queueBtn.addEventListener("click", () => {
     setQueueOpen($("#full-player .queue-panel")?.classList.contains("hidden") ?? true);
   });
@@ -1000,6 +996,17 @@ function renderFull(): void {
       else setSleepTimer("min", Number(v));
       renderFull();
     },
+    "dock-btn",
+    ICON.moon,
+  );
+  if (sleep.mode !== "off") sleepSel.querySelector(".dock-btn")?.classList.add("on");
+
+  const extrasDock = h("div", { class: "extras-dock" },
+    speed,
+    h("div", { class: "dock-div" }),
+    sleepSel,
+    h("div", { class: "dock-div" }),
+    queueBtn,
   );
 
   const closeBtn = h("button", { class: "pbtn" }, svg(ICON.chevDown));
@@ -1007,6 +1014,7 @@ function renderFull(): void {
 
   fp.replaceChildren(
     h("div", { class: "fp-close" }, closeBtn),
+    h("div", { class: "fp-corner" }, modeBtn, petalCtl),
     coverArea,
     h("div", { class: "fp-meta" },
       titleEl,
@@ -1020,7 +1028,7 @@ function renderFull(): void {
       ),
     ),
     h("div", { class: "fp-controls" }, prevBtn, backBtn, playBtn, fwdBtn, nextBtn),
-    h("div", { class: "fp-extras" }, modeBtn, speed, sleepSel, petalCtl, queueBtn),
+    h("div", { class: "fp-extras" }, extrasDock),
     h("div", { class: "queue-scrim" }),
     h("div", { class: "queue-panel hidden" }),
   );
@@ -1106,7 +1114,7 @@ function renderTitlebar(): void {
   if (savedMode === "vinyl") playerMode = "vinyl";
   const savedPetals = await PodcastService.petals().catch(() => 5);
   if (Number.isFinite(savedPetals)) {
-    petalCount = Math.max(0, Math.min(8, savedPetals));
+    petalCount = Math.max(0, Math.min(24, savedPetals));
     rebuildPetals();
   }
   const saved = await PodcastService.theme().catch(() => "auto");

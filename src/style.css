@@ -15,6 +15,14 @@
   --glass-tint: rgba(52, 57, 65, 0.55);
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-overlay: rgba(255, 255, 255, 0.05);
+  --glass-blur: 22px;
+  --glass-sat: 160%;
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-hover: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.12);
+  --foreground: var(--text);
+  --muted: var(--text2);
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   --placeholder: #23272f;
   --sel: rgba(255, 255, 255, 0.08);
@@ -39,6 +47,14 @@
   --glass-tint: rgba(255, 255, 255, 0.42);
   --glass-border: rgba(255, 255, 255, 0.75);
   --glass-overlay: rgba(255, 255, 255, 0.06);
+  --glass-blur: 22px;
+  --glass-sat: 150%;
+  --glass-shadow: 0 12px 32px rgba(30, 40, 70, 0.14);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --glass-hover: rgba(23, 26, 32, 0.07);
+  --line: rgba(23, 26, 32, 0.12);
+  --foreground: var(--text);
+  --muted: var(--text2);
   --shadow: 0 12px 32px rgba(30, 40, 70, 0.14);
   --placeholder: #e4e8ef;
   --sel: rgba(23, 26, 32, 0.08);
@@ -683,18 +699,92 @@ body {
   to { transform: translateX(26px) rotate(16deg); }
 }
 
-.petal-ctl {
+.fp-corner {
+  position: absolute;
+  top: 26px;
+  right: 34px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 12px;
+  opacity: 0.13;
+  transition: opacity 450ms var(--ease);
+  z-index: 6;
 }
-.petal-icon { font-size: 13px; line-height: 1; }
+.fp-corner:hover,
+.fp-corner:focus-within { opacity: 1; }
+.fp-mode-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  box-shadow: var(--glass-shadow), var(--glass-inset);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 250ms var(--ease), transform 250ms var(--ease);
+}
+.fp-mode-btn:hover {
+  background: var(--glass-hover);
+  transform: scale(1.06);
+}
+.fp-mode-btn:active { transform: scale(0.94); }
 .petal-slider {
-  width: 88px;
-  height: 4px;
+  -webkit-appearance: slider-vertical;
+  appearance: slider-vertical;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 20px;
+  height: min(18vh, 150px);
   accent-color: #e2557d;
   cursor: pointer;
 }
+
+/* extras dock: one glass capsule, three icon slots */
+.extras-dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  margin: 0 auto;
+  border-radius: 999px;
+  background: linear-gradient(rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.dock-btn {
+  height: 34px;
+  min-width: 42px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: color 250ms var(--ease), background 250ms var(--ease), transform 250ms var(--ease);
+}
+.dock-btn:hover {
+  color: var(--foreground);
+  background: var(--glass-hover);
+  transform: translateY(-1px);
+}
+.dock-btn:active {
+  transform: scale(0.96);
+  transition-duration: 90ms;
+}
+.dock-btn.on { color: var(--accent); }
+.dock-btn svg { width: 16px; height: 16px; }
+.dock-div { width: 1px; height: 16px; background: var(--line); }
 
 .fp-close {
   position: absolute;

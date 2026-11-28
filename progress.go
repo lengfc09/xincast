@@ -198,7 +198,7 @@ func OpenSettings(dir string) *Settings {
 	if s.PlayerMode != "vinyl" {
 		s.PlayerMode = "cover"
 	}
-	s.PetalCount = max(0, min(8, s.PetalCount))
+	s.PetalCount = max(0, min(24, s.PetalCount))
 	return s
 }
 
@@ -235,6 +235,6 @@ func (s *Settings) SetPlayerMode(mode string) {
 func (s *Settings) SetPetalCount(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.PetalCount = max(0, min(8, n))
+	s.PetalCount = max(0, min(24, n))
 	s.saveLocked()
 }

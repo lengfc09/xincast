@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -120,30 +119,7 @@ func systemProxy(req *http.Request) (*url.URL, error) {
 	return nil, nil
 }
 
-func windowsSystemProxy() *url.URL {
-	out, err := exec.Command("reg", "query",
-		`HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`).Output()
-	if err != nil {
-		return nil
-	}
-	text := string(out)
-	if !regexp.MustCompile(`ProxyEnable\s+REG_DWORD\s+0x1`).MatchString(text) {
-		return nil
-	}
-	m := regexp.MustCompile(`ProxyServer\s+REG_SZ\s+(\S+)`).FindStringSubmatch(text)
-	if m == nil {
-		return nil
-	}
-	addr := m[1]
-	if !strings.Contains(addr, "://") {
-		addr = "http://" + addr
-	}
-	u, err := url.Parse(addr)
-	if err != nil {
-		return nil
-	}
-	return u
-}
+// windowsSystemProxy is defined in proxy_windows.go (native registry read).
 
 // --- low-level HTTP ---
 
