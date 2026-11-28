@@ -16,6 +16,16 @@ A native Windows Apple Podcasts client with a glass-morphism UI, built with Go a
 | Follow the system theme, or choose light / dark manually. Glass UI with artwork-driven ambient glow. | 跟随系统主题或手动选择浅色/深色。玻璃界面 + 封面取色氛围光。 |
 | Progress resumes across devices via Apple's cloud. | 播放进度通过 Apple 云端跨设备续播。 |
 
+## 界面 / Screenshots
+
+| 主页 / Home | 播放器 / Player |
+|---|---|
+| ![Home](docs/screenshots/home.png) | ![Player](docs/screenshots/player.png) |
+
+| 播放队列 / Queue | 账户 / Account |
+|---|---|
+| ![Queue](docs/screenshots/queue.png) | ![Account](docs/screenshots/account.png) |
+
 ## 下载 / Download
 
 见 [Releases](../../releases/latest)：绿色版单文件 `XinCast.exe`（解压即用）或 `xin-cast-setup-*.exe` 安装包。

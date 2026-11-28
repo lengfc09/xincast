@@ -1,4 +1,4 @@
-// 听见播客 — frontend. Vanilla TS; Go does networking, login and storage.
+// 馨Cast — frontend. Vanilla TS; Go does networking, login and storage.
 import {
   PodcastService,
   events,
