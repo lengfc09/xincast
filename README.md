@@ -39,6 +39,10 @@ A native Windows Apple Podcasts client with a glass-morphism UI, built with Go a
 
 Requires the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)（Windows 11 自带；Windows 10 一般已预装）。
 
+> **首次运行提示"Windows 已保护你的电脑"？** 这是 SmartScreen 对未购买商业代码签名证书应用的正常拦截。点"更多信息"→"仍要运行"即可，仅首次需要。
+>
+> First run shows a SmartScreen warning because the app has no commercial code-signing certificate. Click "More info" → "Run anyway" — only needed once.
+
 ## 构建 / Build
 
 Requirements: Go 1.27+，Bun。
