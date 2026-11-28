@@ -5,6 +5,7 @@ package main
 import (
 	_ "embed"
 	"log"
+	"time"
 
 	"github.com/egoist/mygo"
 )
@@ -44,7 +45,7 @@ func main() {
 				win.Hide()
 			}
 		})
-		if _, err := mygo.NewTray(mygo.TrayOptions{
+		if tray, err := mygo.NewTray(mygo.TrayOptions{
 			ID:      "xincast",
 			Icon:    trayIcon,
 			ToolTip: "馨Cast",
@@ -63,6 +64,21 @@ func main() {
 			}),
 		}); err != nil {
 			log.Printf("tray: %v", err)
+		} else {
+			// double-click toggles the main window (menu stays on right-click)
+			var lastClick time.Time
+			tray.OnClick(func() {
+				if time.Since(lastClick) < 400*time.Millisecond {
+					lastClick = time.Time{}
+					if win.IsVisible() {
+						win.Hide()
+					} else {
+						win.Show()
+					}
+				} else {
+					lastClick = time.Now()
+				}
+			})
 		}
 	})
 	if err := mygo.App.Run(); err != nil {
