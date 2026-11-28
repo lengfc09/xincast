@@ -3,7 +3,7 @@ import { defineConfig } from "mygo-cli";
 export default defineConfig({
   name: "馨Cast",
   identifier: "com.ben.xincast",
-  version: "0.2.1",
+  version: "0.2.2",
   updates: {
     publicKey: "fB+vAfKQpqgFAK43VytOUQTpXdyzkzk3atd9nuGvkoQ=",
     github: "lengfc09/xincast",
