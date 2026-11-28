@@ -42,6 +42,24 @@ Apple Podcasts 网页版同款 amp-api（未公开接口，可能随时变化）
 - 播放控件状态以 audio 元素事件为准，不要轮询 currentTime 当状态机
 - 用户数据在 `%APPDATA%\windowspodcast Dev\`（开发）/ `%APPDATA%\windowspodcast\`（成品）
 
+## 跨机协作（Windows / macOS 双端）
+
+- **分工**：Windows 侧负责 windows-amd64 产物与 Windows 行为验证；Mac 侧负责
+  darwin-arm64 产物与 macOS 行为验证。只报告本平台亲手验证的结果，由对方交叉
+  复核后关单
+- **发版必出自 commit**：跨机工作开始前先 commit + push，交接包附 commit hash；
+  产物与验证报告都锚定 hash
+- **平台差异隔离**：平台专属逻辑放独立文件或构建分支（proxy_windows.go /
+  nowplaying_bridge.go 模式），共享代码只增不改语义；必须动共享文件
+  （main.ts、service.go）时串行，一边合入另一边再动
+- **交接包模板**：任务（目标 + 版本/tag）/ 代码（repo + commit hash）/
+  步骤（编号命令，可直接执行）/ 预期（每步期望输出、资产清单）/
+  回报（附真实输出：命令结果、哈希、URL，禁止只说"成功"）
+- **发布**：版本号 + CHANGELOG 提交在前，构建在后；同版本多平台靠
+  `mygo build -upload` 补传（自动合并 SHA256SUMS）；传完由另一侧独立复核
+- **密钥**：文件方式传递、用完即删、不进聊天记录；权威副本只存一处
+- 本文件随 git 传播，Mac 侧改动后 `git pull` 同步
+
 ## 未完成（roadmap）
 
 - 系统媒体控制（SMTC）/ 媒体键、托盘最小化、全局快捷键
