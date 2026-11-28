@@ -78,6 +78,23 @@ export const PodcastService = {
   library: bind<[string], PodcastItem[]>("PodcastService.Library", (path: string) => [path]),
   loadQueue: bind<[], QueueState>("PodcastService.LoadQueue", () => []),
   more: bind<[], PodcastItem[]>("PodcastService.More", () => []),
+  /**
+   * NowPlayingClear removes the track from where the system shows media.
+   * A no-op on Windows.
+   */
+  nowPlayingClear: bind<[], void>("PodcastService.NowPlayingClear", () => []),
+  /**
+   * NowPlayingState reports what playback is doing: state is "playing",
+   * "paused" or "stopped", position is in seconds, rate is the playback
+   * speed (1 is normal). A no-op on Windows.
+   */
+  nowPlayingState: bind<[string, number, number], void>("PodcastService.NowPlayingState", (state: string, positionSec: number, rate: number) => [state, positionSec, rate]),
+  /**
+   * NowPlayingTrack shows the playing track where the system shows media
+   * (Now Playing on macOS). A no-op on Windows, where the webview's own
+   * Media Session integration already shows it.
+   */
+  nowPlayingTrack: bind<[string, string, string, number], void>("PodcastService.NowPlayingTrack", (title: string, artist: string, artworkURL: string, durationSec: number) => [title, artist, artworkURL, durationSec]),
   petals: bind<[], number>("PodcastService.Petals", () => []),
   playerMode: bind<[], string>("PodcastService.PlayerMode", () => []),
   /** Resume returns the position to continue this episode at. */
@@ -105,4 +122,9 @@ export const PodcastService = {
 export const events = {
   /** TrayCmd tells the page about tray menu actions ("toggle"). */
   tray: event<string>("tray"),
+  /**
+   * Media sends media key commands to the page: "play", "pause", "stop",
+   * "next", "previous", or "seek:<seconds>".
+   */
+  media: event<string>("media"),
 } as const;

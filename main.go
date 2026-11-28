@@ -1,10 +1,11 @@
 package main
 
-// main.go: window + tray + bindings for 馨Cast (Windows Apple Podcasts client).
+// main.go: window + tray + bindings for 馨Cast.
 
 import (
 	_ "embed"
 	"log"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -27,6 +28,14 @@ func main() {
 	mygo.Use(updater.Plugin)
 
 	quitting := false
+	// A real quit (Cmd+Q on macOS, the updater's relaunch, OS session
+	// end) must not be swallowed by the close-to-tray handler below.
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+		quitting = true
+	})
+	mygo.App.OnQuitCanceled(func() {
+		quitting = false
+	})
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:           "馨Cast",
@@ -47,6 +56,17 @@ func main() {
 				win.Hide()
 			}
 		})
+		setupMediaBridge()
+		// Dock click (macOS) with no visible window brings the main
+		// window back; on Windows nothing fires this with the window
+		// hidden, and the tray covers re-showing anyway.
+		if runtime.GOOS == "darwin" {
+			mygo.App.OnActivate(func(hasVisibleWindows bool) {
+				if !hasVisibleWindows {
+					win.Show()
+				}
+			})
+		}
 		if tray, err := mygo.NewTray(mygo.TrayOptions{
 			ID:      "xincast",
 			Icon:    trayIcon,

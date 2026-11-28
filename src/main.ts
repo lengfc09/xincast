@@ -273,6 +273,8 @@ audio.addEventListener("pause", () => {
   renderFull();
   updateMediaSession();
 });
+audio.addEventListener("seeked", syncNowPlayingState);
+audio.addEventListener("ratechange", syncNowPlayingState);
 
 // ---------- full player colors ----------
 
@@ -734,8 +736,31 @@ function navigate(v: View): void {
 
 // ---------- system media (SMTC via the Media Session API) ----------
 
+// On macOS WKWebView has no Media Session integration, so playback is
+// mirrored to Go (mygo.NowPlaying) and the media keys come back through
+// the "media" event. On Windows the Go side is a no-op and the Media
+// Session handlers below keep driving SMTC unchanged.
+
+function syncNowPlaying(): void {
+  const item = current();
+  if (!item) {
+    void PodcastService.nowPlayingClear().catch(() => {});
+    return;
+  }
+  void PodcastService
+    .nowPlayingTrack(item.title, item.author, item.artwork, (item.duration ?? 0) / 1000)
+    .catch(() => {});
+}
+
+function syncNowPlayingState(): void {
+  const state = audio.ended ? "stopped" : audio.paused ? "paused" : "playing";
+  void PodcastService.nowPlayingState(state, audio.currentTime, audio.playbackRate).catch(() => {});
+}
+
 function updateMediaSession(): void {
   const item = current();
+  syncNowPlaying();
+  syncNowPlayingState();
   if (!item || typeof MediaMetadata === "undefined") return;
   navigator.mediaSession.metadata = new MediaMetadata({
     title: item.title,
@@ -756,6 +781,7 @@ function updatePositionState(): void {
       });
     }
   } catch { /* position state is best-effort */ }
+  syncNowPlayingState();
 }
 
 function setupMediaSession(): void {
@@ -1162,6 +1188,16 @@ function renderTitlebar(): void {
   setupMediaSession();
   events.tray.on((cmd) => {
     if (cmd === "toggle") toggle();
+  });
+  events.media.on((cmd) => {
+    if (cmd === "play") void audio.play().catch(() => {});
+    else if (cmd === "pause") audio.pause();
+    else if (cmd === "next") playNext();
+    else if (cmd === "previous") playPrev();
+    else if (cmd.startsWith("seek:")) {
+      const t = Number(cmd.slice(5));
+      if (Number.isFinite(t)) audio.currentTime = t;
+    }
   });
   const savedMode = await PodcastService.playerMode().catch(() => "cover");
   if (savedMode === "vinyl") playerMode = "vinyl";

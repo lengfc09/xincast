@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/egoist/mygo/netproxy"
 )
 
 const (
@@ -102,7 +104,8 @@ func NewAppleAPI(userToken func() string) *AppleAPI {
 }
 
 // systemProxy mirrors the OS proxy: environment first, then the Windows
-// registry setting, so requests work on networks that need a proxy.
+// registry setting or the macOS system proxy, so requests work on
+// networks that need a proxy.
 func systemProxy(req *http.Request) (*url.URL, error) {
 	for _, key := range []string{strings.ToUpper(req.URL.Scheme) + "_PROXY", "ALL_PROXY"} {
 		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
@@ -113,6 +116,12 @@ func systemProxy(req *http.Request) (*url.URL, error) {
 	}
 	if runtime.GOOS == "windows" {
 		if u := windowsSystemProxy(); u != nil {
+			return u, nil
+		}
+	}
+	if runtime.GOOS == "darwin" {
+		// macOS: the system proxy (and PAC) via CoreFoundation.
+		if u, err := netproxy.Proxy(req); err == nil {
 			return u, nil
 		}
 	}
