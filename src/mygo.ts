@@ -78,10 +78,14 @@ export const PodcastService = {
   library: bind<[string], PodcastItem[]>("PodcastService.Library", (path: string) => [path]),
   loadQueue: bind<[], QueueState>("PodcastService.LoadQueue", () => []),
   more: bind<[], PodcastItem[]>("PodcastService.More", () => []),
+  petals: bind<[], number>("PodcastService.Petals", () => []),
+  playerMode: bind<[], string>("PodcastService.PlayerMode", () => []),
   /** Resume returns the position to continue this episode at. */
   resume: bind<[string], number>("PodcastService.Resume", (id: string) => [id]),
   saveQueue: bind<[QueueState], void>("PodcastService.SaveQueue", (state: QueueState) => [state]),
   search: bind<[string], PodcastItem[]>("PodcastService.Search", (term: string) => [term]),
+  setPetals: bind<[number], void>("PodcastService.SetPetals", (n: number) => [n]),
+  setPlayerMode: bind<[string], void>("PodcastService.SetPlayerMode", (mode: string) => [mode]),
   setTheme: bind<[string], void>("PodcastService.SetTheme", (theme: string) => [theme]),
   show: bind<[string], ShowResult>("PodcastService.Show", (id: string) => [id]),
   /**

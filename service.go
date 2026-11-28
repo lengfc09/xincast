@@ -314,3 +314,22 @@ func (s *PodcastService) SetTheme(theme string) {
 	}
 	s.settings.Set(theme)
 }
+
+func (s *PodcastService) PlayerMode() string {
+	return s.settings.Get().PlayerMode
+}
+
+func (s *PodcastService) SetPlayerMode(mode string) {
+	if mode != "cover" && mode != "vinyl" {
+		return
+	}
+	s.settings.SetPlayerMode(mode)
+}
+
+func (s *PodcastService) Petals() int {
+	return s.settings.Get().PetalCount
+}
+
+func (s *PodcastService) SetPetals(n int) {
+	s.settings.SetPetalCount(n)
+}

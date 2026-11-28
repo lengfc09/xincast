@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 )
 
 //go:embed resources/tray32.png
@@ -23,6 +24,7 @@ func main() {
 	}
 	service := NewPodcastService(dir)
 	mygo.Bind(service)
+	mygo.Use(updater.Plugin)
 
 	quitting := false
 	mygo.App.WhenReady(func() {
@@ -56,6 +58,7 @@ func main() {
 				{ID: "toggle", Label: "播放/暂停", Click: func(*mygo.MenuItem, *mygo.Window) {
 					TrayCmd.Emit(win, "toggle")
 				}},
+				updater.MenuItem(),
 				{ID: "sep", Type: mygo.MenuItemSeparator},
 				{ID: "quit", Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) {
 					quitting = true

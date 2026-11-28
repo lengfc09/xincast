@@ -181,31 +181,34 @@ func (q *QueueStore) Save(state QueueState) error {
 	return os.Rename(tmp, q.path)
 }
 
-// Settings holds the small prefs (theme).
+// Settings holds the small prefs (theme, player mode, petals).
 type Settings struct {
-	mu   sync.Mutex
-	path string
-	Theme string `json:"theme"`
+	mu         sync.Mutex
+	path       string
+	Theme      string `json:"theme"`
+	PlayerMode string `json:"playerMode"`
+	PetalCount int    `json:"petalCount"`
 }
 
 func OpenSettings(dir string) *Settings {
-	s := &Settings{path: filepath.Join(dir, "settings.json"), Theme: "auto"}
+	s := &Settings{path: filepath.Join(dir, "settings.json"), Theme: "auto", PlayerMode: "cover", PetalCount: 5}
 	if data, err := os.ReadFile(s.path); err == nil {
 		_ = json.Unmarshal(data, &s)
 	}
+	if s.PlayerMode != "vinyl" {
+		s.PlayerMode = "cover"
+	}
+	s.PetalCount = max(0, min(8, s.PetalCount))
 	return s
 }
 
 func (s *Settings) Get() Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return Settings{Theme: s.Theme}
+	return Settings{Theme: s.Theme, PlayerMode: s.PlayerMode, PetalCount: s.PetalCount}
 }
 
-func (s *Settings) Set(theme string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.Theme = theme
+func (s *Settings) saveLocked() {
 	data, err := json.Marshal(s)
 	if err == nil {
 		tmp := s.path + ".tmp"
@@ -213,4 +216,25 @@ func (s *Settings) Set(theme string) {
 			_ = os.Rename(tmp, s.path)
 		}
 	}
+}
+
+func (s *Settings) Set(theme string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Theme = theme
+	s.saveLocked()
+}
+
+func (s *Settings) SetPlayerMode(mode string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.PlayerMode = mode
+	s.saveLocked()
+}
+
+func (s *Settings) SetPetalCount(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.PetalCount = max(0, min(8, n))
+	s.saveLocked()
 }

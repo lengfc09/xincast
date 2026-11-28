@@ -594,6 +594,108 @@ body {
 #full-player.playing .cover { transform: scale(1); }
 #full-player:not(.playing) .cover { transform: scale(0.92); }
 
+/* vinyl mode: a rose-tinted record that spins with playback */
+.vinyl-wrap {
+  position: relative;
+  width: min(46vh, 380px);
+  height: min(46vh, 380px);
+}
+.vinyl-disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, #17181c 0px, #17181c 2px, #202229 3px, #17181c 4px),
+    #121317;
+  border: 2px solid rgba(226, 85, 125, 0.35);
+  box-shadow:
+    0 34px 80px rgba(0, 0, 0, 0.55),
+    0 0 46px rgba(226, 85, 125, 0.2),
+    inset 0 0 60px rgba(0, 0, 0, 0.55);
+  animation: spin 7s linear infinite;
+  animation-play-state: paused;
+}
+#full-player.playing .vinyl-disc { animation-play-state: running; }
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.vinyl-label {
+  position: absolute;
+  width: 38%;
+  height: 38%;
+  left: 31%;
+  top: 31%;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px rgba(226, 85, 125, 0.55), 0 0 0 9px rgba(18, 19, 23, 0.92);
+}
+.vinyl-label img { width: 100%; height: 100%; object-fit: cover; }
+.vinyl-hole {
+  position: absolute;
+  left: calc(50% - 4px);
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bg0);
+  box-shadow: 0 0 0 2px rgba(226, 85, 125, 0.65);
+}
+.vinyl-rose {
+  position: absolute;
+  top: 7%;
+  left: 50%;
+  width: 25%;
+  height: 25%;
+  transform: translateX(-50%);
+  opacity: 0.85;
+  filter: drop-shadow(0 0 8px rgba(226, 85, 125, 0.3));
+  pointer-events: none;
+}
+.vinyl-rose svg { width: 100%; height: 100%; display: block; }
+
+/* falling rose petals over the vinyl player */
+.petals {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  pointer-events: none;
+  overflow: hidden;
+}
+.petal-fall {
+  position: absolute;
+  top: -10vh;
+  animation: petal-fall linear infinite;
+  will-change: transform;
+}
+.petal-sway {
+  animation: petal-sway ease-in-out infinite alternate;
+}
+.petal-sway svg {
+  display: block;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.28));
+}
+@keyframes petal-fall {
+  from { transform: translateY(-10vh) rotate(0deg); }
+  to { transform: translateY(118vh) rotate(300deg); }
+}
+@keyframes petal-sway {
+  from { transform: translateX(-26px) rotate(-14deg); }
+  to { transform: translateX(26px) rotate(16deg); }
+}
+
+.petal-ctl {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.petal-icon { font-size: 13px; line-height: 1; }
+.petal-slider {
+  width: 88px;
+  height: 4px;
+  accent-color: #e2557d;
+  cursor: pointer;
+}
+
 .fp-close {
   position: absolute;
   top: 26px;

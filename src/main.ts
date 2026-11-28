@@ -127,6 +127,7 @@ let showId = "";
 
 type ThemePref = "auto" | "light" | "dark";
 let themePref: ThemePref = "auto";
+let playerMode: "cover" | "vinyl" = "cover";
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 
 function applyTheme(): void {
@@ -276,6 +277,66 @@ audio.addEventListener("pause", () => {
 function setGlow(url: string): void {
   if (!url) return;
   document.getElementById("glow")?.style.setProperty("--glow-img", `url("${url}")`);
+}
+
+function roseSvg(): SVGSVGElement {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 120 120");
+  // a single-stroke engraved rose motif (groove art on the record)
+  s.innerHTML = `
+    <g fill="none" stroke="rgba(232, 120, 152, 0.85)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M60 84c-10-4-13-16-4-24 11-9 28-4 33 8 6 13-3 28-18 33-18 6-39-5-42-24-3-19 13-38 33-41 22-3 44 12 47 34"/>
+      <path d="M50 42c-10 3-18 11-22 21"/>
+      <path d="M78 86c5-7 7-16 5-25"/>
+      <path d="M42 74c4 12 15 21 28 22"/>
+      <path d="M84 52c6 5 10 12 11 20"/>
+    </g>`;
+  return s;
+}
+
+const PETAL_COLORS = ["#e2557d", "#c2406a", "#f0829f", "#a83257", "#ff9db4", "#d94b74"];
+
+function petalSvg(size: number, color: string): SVGSVGElement {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("width", String(size));
+  s.setAttribute("height", String(size * 1.18));
+  s.setAttribute("viewBox", "0 0 24 28");
+  s.innerHTML = `<path d="M12 1c4.2 6.4 8.5 11 8.5 16.2A8.5 8.5 0 0 1 3.5 17.2C3.5 12 7.8 7.4 12 1Z" fill="${color}"/>`;
+  return s;
+}
+
+function petalEls(n: number): HTMLElement[] {
+  const specs = [
+    { l: 5, size: 16, fall: 15, delay: 0, color: 0 },
+    { l: 18, size: 11, fall: 19, delay: 6, color: 2 },
+    { l: 31, size: 20, fall: 13, delay: 11, color: 1 },
+    { l: 44, size: 13, fall: 17, delay: 3, color: 4 },
+    { l: 56, size: 17, fall: 14, delay: 9, color: 3 },
+    { l: 68, size: 12, fall: 21, delay: 14, color: 5 },
+    { l: 79, size: 19, fall: 16, delay: 5, color: 0 },
+    { l: 89, size: 14, fall: 18, delay: 12, color: 2 },
+  ];
+  return specs.slice(0, n).map((p, i) =>
+    h("div", {
+      class: "petal-fall",
+      style: `left:${p.l}%; animation-duration:${p.fall}s; animation-delay:-${p.delay}s;`,
+    },
+      h("div", {
+        class: "petal-sway",
+        style: `animation-duration:${3.4 + (i % 4) * 0.6}s; animation-delay:-${p.delay * 0.7}s;`,
+      }, petalSvg(p.size, PETAL_COLORS[p.color] ?? "#e2557d")),
+    ),
+  );
+}
+
+function vinylView(item: PodcastItem): HTMLElement {
+  return h("div", { class: "vinyl-wrap" },
+    h("div", { class: "vinyl-disc" },
+      h("div", { class: "vinyl-rose" }, roseSvg()),
+      h("div", { class: "vinyl-label" }, h("img", { src: item.artwork, alt: "" })),
+      h("div", { class: "vinyl-hole" }),
+    ),
+  );
 }
 
 function applyPlayerColors(item: PodcastItem): void {
@@ -817,6 +878,13 @@ function renderMini(): void {
 // ---------- full player ----------
 
 let queueOpenState = false;
+let petalCount = 5;
+const petalsEl = h("div", { class: "petals hidden" });
+document.body.append(petalsEl);
+function rebuildPetals(): void {
+  petalsEl.replaceChildren(...petalEls(petalCount));
+}
+rebuildPetals();
 function setQueueOpen(open: boolean): void {
   queueOpenState = open;
   $("#full-player .queue-panel")?.classList.toggle("hidden", !open);
@@ -833,6 +901,7 @@ function openFull(): void {
 function closeFull(): void {
   setQueueOpen(false);
   $("#full-player").classList.add("hidden");
+  petalsEl.classList.add("hidden");
 }
 
 function renderFull(): void {
@@ -845,6 +914,9 @@ function renderFull(): void {
   const durSec = (audio.duration || item.duration / 1000 || 0);
 
   const cover = h("img", { class: "cover", src: item.artwork, alt: item.title });
+  const coverArea = playerMode === "vinyl"
+    ? vinylView(item)
+    : h("div", { class: "cover-wrap" }, cover);
 
   const titleEl = h("div", { class: "fp-title" }, h("span", {}, item.title));
   // marquee only when the title overflows
@@ -892,6 +964,28 @@ function renderFull(): void {
     },
   );
 
+  const modeBtn = h("button", { class: "toggle", title: "切换播放器界面" }, playerMode === "vinyl" ? "封面" : "唱片");
+  modeBtn.addEventListener("click", () => {
+    playerMode = playerMode === "vinyl" ? "cover" : "vinyl";
+    void PodcastService.setPlayerMode(playerMode).catch(() => {});
+    renderFull();
+  });
+
+  const petalSlider = h("input", {
+    type: "range", min: "0", max: "8", step: "1",
+    value: String(petalCount), class: "petal-slider", title: "花瓣数量",
+  }) as HTMLInputElement;
+  petalSlider.addEventListener("input", () => {
+    petalCount = Number(petalSlider.value);
+    rebuildPetals();
+  });
+  petalSlider.addEventListener("change", () => {
+    void PodcastService.setPetals(petalCount).catch(() => {});
+  });
+  const petalCtl = playerMode === "vinyl"
+    ? h("div", { class: "petal-ctl" }, h("span", { class: "petal-icon" }, "🌸"), petalSlider)
+    : null;
+
   const queueBtn = h("button", { class: "toggle" }, "播放队列");
   queueBtn.addEventListener("click", () => {
     setQueueOpen($("#full-player .queue-panel")?.classList.contains("hidden") ?? true);
@@ -913,7 +1007,7 @@ function renderFull(): void {
 
   fp.replaceChildren(
     h("div", { class: "fp-close" }, closeBtn),
-    h("div", { class: "cover-wrap" }, cover),
+    coverArea,
     h("div", { class: "fp-meta" },
       titleEl,
       h("div", { class: "fp-author" }, item.author),
@@ -926,11 +1020,12 @@ function renderFull(): void {
       ),
     ),
     h("div", { class: "fp-controls" }, prevBtn, backBtn, playBtn, fwdBtn, nextBtn),
-    h("div", { class: "fp-extras" }, speed, sleepSel, queueBtn),
+    h("div", { class: "fp-extras" }, modeBtn, speed, sleepSel, petalCtl, queueBtn),
     h("div", { class: "queue-scrim" }),
     h("div", { class: "queue-panel hidden" }),
   );
   if (queueOpenState) setQueueOpen(true);
+  petalsEl.classList.toggle("hidden", playerMode !== "vinyl");
 }
 
 function renderQueuePanel(): void {
@@ -1007,6 +1102,13 @@ function renderTitlebar(): void {
   events.tray.on((cmd) => {
     if (cmd === "toggle") toggle();
   });
+  const savedMode = await PodcastService.playerMode().catch(() => "cover");
+  if (savedMode === "vinyl") playerMode = "vinyl";
+  const savedPetals = await PodcastService.petals().catch(() => 5);
+  if (Number.isFinite(savedPetals)) {
+    petalCount = Math.max(0, Math.min(8, savedPetals));
+    rebuildPetals();
+  }
   const saved = await PodcastService.theme().catch(() => "auto");
   themePref = saved === "light" || saved === "dark" ? saved : "auto";
   applyTheme();
