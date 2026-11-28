@@ -478,7 +478,7 @@ body {
   /* aligned with the content column: sidebar 12+232 + 30px page gutter */
   left: calc(244px + 30px);
   right: 30px;
-  bottom: 56px;
+  bottom: 24px;
   height: 64px;
   border-radius: 999px;
   background: var(--glass-bg-solid);
@@ -498,6 +498,21 @@ body {
 /* scroll dynamics: make room when scrolling down, lift when scrolling up */
 #mini-player.tuck { transform: translateY(13px); opacity: 0.88; }
 #mini-player.rise { transform: translateY(-7px); }
+/* hover affordance: the pill glows like it can be clicked (transform is
+   reserved for the scroll tuck/rise, so feedback uses shadow/border only) */
+#mini-player:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow:
+    0 20px 52px rgba(0, 0, 0, 0.5),
+    0 0 30px color-mix(in srgb, var(--accent) 22%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+#mini-player .body { cursor: pointer; }
+#mini-player .art {
+  cursor: pointer;
+  transition: transform 300ms var(--ease);
+}
+#mini-player .art:hover { transform: scale(1.06); }
 #mini-player.scrolling {
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
@@ -550,14 +565,38 @@ body {
   height: 2.5px;
   background: var(--sel);
   border-radius: 2px;
-  overflow: hidden;
+  overflow: visible;
+  cursor: pointer;
+  touch-action: none;
+  transition: height 250ms var(--ease), bottom 250ms var(--ease);
+}
+.mini-progress:hover,
+.mini-progress.dragging {
+  height: 5px;
+  bottom: 2px;
 }
 .mini-progress .fill {
   height: 100%;
   background: var(--accent);
   width: 0%;
+  border-radius: 2px;
   transition: width 250ms linear;
 }
+.mini-progress.dragging .fill { transition: none; }
+.mini-progress .thumb {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 250ms var(--ease);
+  pointer-events: none;
+}
+.mini-progress:hover .thumb,
+.mini-progress.dragging .thumb { transform: translate(-50%, -50%) scale(1); }
 
 .pbtn {
   width: 40px;

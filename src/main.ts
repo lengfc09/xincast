@@ -248,6 +248,8 @@ audio.addEventListener("timeupdate", () => {
   const pct = dur ? (cur / dur) * 100 : 0;
   const fill = $("#mini-player .mini-progress .fill");
   if (fill) (fill as HTMLElement).style.width = `${pct}%`;
+  const thumb = $("#mini-player .mini-progress .thumb");
+  if (thumb) (thumb as HTMLElement).style.left = `${pct}%`;
   const range = $("#full-player .fp-seek input") as HTMLInputElement | null;
   if (range && document.activeElement !== range) {
     range.value = String(Math.floor(cur));
@@ -863,12 +865,57 @@ function renderMini(): void {
     openFull();
     setQueueOpen(true);
   });
+
+  // interactive mini progress: hover reveals a thumb, click/drag seeks
+  const track = h("div", { class: "mini-progress" },
+    h("div", { class: "fill" }),
+    h("div", { class: "thumb" }),
+  );
+  const fillEl = track.querySelector(".fill") as HTMLElement;
+  const thumbEl = track.querySelector(".thumb") as HTMLElement;
+  {
+    const dur = audio.duration || item.duration / 1000 || 0;
+    const pct = dur ? (audio.currentTime / dur) * 100 : 0;
+    fillEl.style.width = `${pct}%`;
+    thumbEl.style.left = `${pct}%`;
+  }
+  let dragging = false;
+  const seekFromX = (clientX: number) => {
+    const dur = audio.duration || item.duration / 1000 || 0;
+    if (!dur) return;
+    const rect = track.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    fillEl.style.width = `${pct * 100}%`;
+    thumbEl.style.left = `${pct * 100}%`;
+    audio.currentTime = pct * dur;
+  };
+  track.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    dragging = true;
+    track.classList.add("dragging");
+    track.setPointerCapture(e.pointerId);
+    player.scrubbing = true;
+    seekFromX(e.clientX);
+  });
+  track.addEventListener("pointermove", (e) => {
+    if (dragging) seekFromX(e.clientX);
+  });
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    track.classList.remove("dragging");
+    player.scrubbing = false;
+    checkpoint();
+  };
+  track.addEventListener("pointerup", endDrag);
+  track.addEventListener("pointercancel", endDrag);
+
   bar.replaceChildren(
     h("div", { class: "pill-left" }, speedBtn, backBtn, playBtn, fwdBtn),
     art,
     body,
     h("div", { class: "pill-right" }, nextBtn, queueBtn),
-    h("div", { class: "mini-progress" }, h("div", { class: "fill" })),
+    track,
   );
 }
 
@@ -928,8 +975,14 @@ function renderFull(): void {
     step: "1",
     value: String(Math.floor(audio.currentTime)),
   }) as HTMLInputElement;
+  {
+    const pct = durSec ? (audio.currentTime / durSec) * 100 : 0;
+    seek.style.background = `linear-gradient(to right, var(--accent) ${pct}%, rgba(255,255,255,0.22) ${pct}%)`;
+  }
   seek.addEventListener("input", () => {
     player.scrubbing = true;
+    const pct = durSec ? (Number(seek.value) / durSec) * 100 : 0;
+    seek.style.background = `linear-gradient(to right, var(--accent) ${pct}%, rgba(255,255,255,0.22) ${pct}%)`;
     (fp.querySelector(".fp-times")!.children[0] as HTMLElement).textContent = fmtTime(Number(seek.value));
   });
   seek.addEventListener("change", () => {
