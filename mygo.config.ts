@@ -3,9 +3,9 @@ import { defineConfig } from "mygo-cli";
 export default defineConfig({
   name: "馨Cast",
   identifier: "com.ben.xincast",
-  version: "0.2.2",
+  version: "0.2.3",
   updates: {
-    publicKey: "fB+vAfKQpqgFAK43VytOUQTpXdyzkzk3atd9nuGvkoQ=",
+    publicKey: "rymPD85ZWZhoSouyGY8YKQqrrQ1yCbq5Z1h7l21Ij1U=",
     github: "lengfc09/xincast",
   },
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
