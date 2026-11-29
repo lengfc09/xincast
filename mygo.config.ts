@@ -5,7 +5,10 @@ export default defineConfig({
   identifier: "com.ben.xincast",
   version: "0.2.3",
   updates: {
-    publicKey: "rymPD85ZWZhoSouyGY8YKQqrrQ1yCbq5Z1h7l21Ij1U=",
+    // 密钥轮换过渡期（见 AGENTS.md「密钥」）：构建期强校验钥对匹配，故这里
+    // 仍写旧公钥、旧钥签发；二进制内嵌的新公钥由 MYGO_LDFLAGS -X 覆盖
+    // （packageUpdateKey）。过渡期结束后本字段换新公钥、新钥签发。
+    publicKey: "fB+vAfKQpqgFAK43VytOUQTpXdyzkzk3atd9nuGvkoQ=",
     github: "lengfc09/xincast",
   },
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
