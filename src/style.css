@@ -523,7 +523,8 @@ body {
 
 /* scroll dynamics: the pill tracks the scroll while it moves (JS drives
    --pill-shift/--pill-scale/--pill-fade with the transition off), sinking
-   when scrolling down and rising when scrolling up, then eases home */
+   when scrolling down and coming home in step when scrolling up (never
+   above its resting spot), then eases home */
 /* hover affordance: the pill glows like it can be clicked (transform is
    reserved for the scroll dynamics, so feedback uses shadow/border only) */
 #mini-player:hover {

@@ -881,11 +881,11 @@ function makeSpring(stiffness: number, onMove: (v: number) => void) {
   };
 }
 
-// The pill's scroll dynamics: sink when scrolling down, rise when
-// scrolling up, spring home when the scroll stops. The entrance rises
-// the pill in from below the same way.
+// The pill's scroll dynamics: sink out of the way when scrolling down,
+// come home in step when scrolling up — but never lift above its resting
+// spot; moving past home read as detached from the content. Springs home
+// when the scroll stops. The entrance rises in from below the same way.
 const PILL_TUCK = 52; // px the pill may sink
-const PILL_RISE = 26; // px the pill may lift
 let pillTarget = 0;
 
 function applyPill(px: number): void {
@@ -916,7 +916,7 @@ mainEl.addEventListener("scroll", () => {
   const st = mainEl.scrollTop;
   const d = st - lastScrollTop;
   lastScrollTop = st;
-  pillTarget = Math.max(-PILL_RISE, Math.min(PILL_TUCK, pillTarget + d * 0.7));
+  pillTarget = Math.max(0, Math.min(PILL_TUCK, pillTarget + d * 0.7));
   pillSpring.to(pillTarget);
   bar.classList.add("scrolling");
   if (scrollIdle) clearTimeout(scrollIdle);
